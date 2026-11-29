@@ -54,7 +54,7 @@ export const availability = {
   // December
   "12-1":["Gurdip"],
   "12-2":["Gurdip","Mason"],
-  "12-3":["Gurdip","Alex"],
+  "12-3":["Gurdip"],
   "12-4":["Gurdip"],
   "12-5":["Gurdip"],
   "12-7":["Gurdip","Alex","Mason"],
@@ -64,12 +64,12 @@ export const availability = {
   "12-11":["Gurdip","Alex"],
   "12-12":["Mason","Gurdip"],
   "12-14":["Gurdip","Alex","Mason"],
-  "12-15":["Gurdip","Mason"],
+  "12-15":["Gurdip","Alex","Mason"],
   "12-16":["Gurdip","Mason"],
   "12-17":["Gurdip"],
   "12-18":["Gurdip","Alex"],
   "12-19":"TBC",
-  "12-21":["Gurdip"],"12-22":["Gurdip","Mason"],"12-23":["Gurdip"],"12-24":"TBC",
+  "12-21":["Gurdip","Alex"],"12-22":["Gurdip","Mason"],"12-23":["Gurdip"],"12-24":"TBC",
   "12-25":"Closed","12-26":"Closed",
   "12-28":["Gurdip"],"12-29":["Gurdip"],"12-30":["Gurdip"],"12-31":"TBC"
 };
