@@ -56,6 +56,16 @@
   .restriction{display:block;color:#9a3412;font-weight:700}
   .day .chip.full{box-shadow:inset 0 0 0 1px currentColor}
   .day .chip.full .chip-count{font-weight:800}
+  .rescheduling{margin:0 0 20px;padding:16px;border:2px solid #b91c1c;border-radius:8px;background:#fff1f2;color:#991b1b}
+  .rescheduling h2{font-size:17px;margin:0 0 12px}
+  .rescheduling h3{font-size:15px;margin:0 0 6px}
+  .rescheduling p{font-size:14px;margin:6px 0;line-height:1.5}
+  .rescheduling button{margin-top:8px;padding:8px 12px;border:1px solid #b91c1c;border-radius:5px;background:#fff;color:#991b1b;font:inherit;cursor:pointer}
+  .rescheduling iframe{display:block;width:100%;height:760px;margin-top:12px;border:1px solid #fca5a5;border-radius:6px;background:#fff}
+  .day .chip.unavailable-day{background:#fee2e2;color:#991b1b;box-shadow:inset 0 0 0 1px #b91c1c}
+  .day .chip.unavailable-day .chip-name{font-weight:800;white-space:normal;overflow:visible}
+  .day .chip.unavailable-day .battery-note{font-size:11px;line-height:1.3}
+  .results tr.unavailable-day{background:#fff1f2;color:#991b1b;font-weight:600}
   @media print{.checker{display:none}}
 </style>
 </head>
@@ -89,12 +99,16 @@
       <tbody id="results-body"></tbody>
     </table>
   </section>
+  <section id="rescheduling" class="rescheduling" aria-labelledby="rescheduling-heading" hidden>
+    <h2 id="rescheduling-heading">Jobs to reschedule</h2>
+    <div id="rescheduling-body"></div>
+  </section>
   <p id="counts-status" class="status" role="status"></p>
   <div class="months" id="months"></div>
 </div>
 <script type="module">
 import { verifyRouteCandidates } from '/electrician-availability/route-check.js';
-import { availability, months, year, dateKey, shiftFor, bookingLimit, bookingRule, bookingWindowLimits, getAvailabilityStartDate } from '/electrician-availability/availability.js';
+import { availability, months, year, dateKey, shiftFor, bookingLimit, bookingRule, bookingWindowLimits, getAvailabilityStartDate, unavailableDays, unavailableFor } from '/electrician-availability/availability.js';
 
 const $ = id => document.getElementById(id);
 const monthsRoot = $('months');
@@ -119,6 +133,14 @@ function createElement(tag, className, text) {
 
 function setCount(element, count, name, windowCounts) {
   const date = element.dataset.date;
+  const unavailable = unavailableFor(date, name);
+  if (unavailable) {
+    element.textContent = count == null ? 'Jobs unknown' : count + ' booked';
+    element.title = unavailable + (count == null ? ' Booked-job count unavailable.' : ' ' + count + ' jobs still booked.');
+    element.setAttribute('aria-label', element.title);
+    element.parentElement.classList.remove('full');
+    return;
+  }
   const limit = bookingLimit(date, name);
   const full = Number.isInteger(count) && limit != null && count >= limit;
   element.textContent = (limit ? (count ?? '-') + '/' + limit : count ?? '-') + (full ? ' Full' : '');
@@ -149,16 +171,20 @@ function renderCalendar() {
         grid.appendChild(createElement('div', 'day empty'));
         continue;
       }
-      const workers = availability[month + '-' + day];
+      const configured = availability[month + '-' + day];
+      const unavailable = Object.keys(unavailableDays[dateKey(month, day)] || {});
+      const workers = unavailable.length ? [...new Set([...(Array.isArray(configured) ? configured : []), ...unavailable])] : configured;
       const cell = createElement('div', workers ? 'day' : 'day off');
       cell.appendChild(createElement('span', 'n', day));
       if (Array.isArray(workers)) {
         for (const worker of workers) {
-          const chip = createElement('span', 'chip ' + worker);
+          const warning = unavailableFor(dateKey(month, day), worker);
+          const chip = createElement('span', 'chip ' + worker + (warning ? ' unavailable-day' : ''));
           const count = createElement('span', 'chip-count');
           count.dataset.date = dateKey(month, day);
           countElements.set(dateKey(month, day) + '/' + worker, count);
-          chip.append(createElement('span', 'chip-name', worker), count);
+          chip.append(createElement('span', 'chip-name', worker + (warning ? ' unavailable' : '')), count);
+          if (warning) chip.appendChild(createElement('span', 'battery-note', 'All booked jobs must be moved'));
           const rule = bookingRule(dateKey(month, day), worker);
           const shift = shiftFor(dateKey(month, day), worker);
           if (shift?.startHour) chip.appendChild(createElement('span', 'battery-note', shift.startHour + ' am start'));
@@ -251,7 +277,61 @@ function addRouteArrow(row, match) {
   });
   row.lastElementChild.appendChild(arrow);
 }
+function renderRescheduling(matches) {
+  const section = $('rescheduling');
+  const body = $('rescheduling-body');
+  const expanded = new Set([...body.querySelectorAll('button[aria-expanded="true"]')].map(button => button.dataset.key));
+  body.replaceChildren();
+  for (const [date, workers] of Object.entries(unavailableDays)) {
+    if (date < getAvailabilityStartDate()) continue;
+    for (const name of Object.keys(workers)) {
+      const count = matches.find(row => row.date === date && row.name === name);
+      const article = createElement('article');
+      article.appendChild(createElement('h3', '', name + ' unavailable: ' + dateFormatter.format(new Date(date + 'T00:00:00Z'))));
+      const known = Number.isInteger(count?.jobCount);
+      article.appendChild(createElement('p', '', known
+        ? count.jobCount > 0 ? count.jobCount + ' jobs still booked. All booked jobs must be moved.' : 'No booked jobs remain to move.'
+        : 'All booked jobs must be moved. Booked-job count is awaiting sync.'));
+      if (count?.windowCounts && count.jobCount > 0) {
+        const windows = count.windowCounts;
+        article.appendChild(createElement('p', '', 'AM: ' + windows.AM + ' | PM: ' + windows.PM +
+          (windows.unknown ? ' | Time unallocated: ' + windows.unknown : '')));
+      }
+      if (count?.bookedAreas?.length) article.appendChild(createElement('p', '', 'Booked areas: ' + count.bookedAreas.join(', ')));
+      if (count?.stale) article.appendChild(createElement('p', '', 'These bookings are awaiting a recent Dataforce sync.'));
+      const workerId = {Gurdip:1011,Alex:1009,Mason:1012}[name];
+      if (workerId) {
+        const button = createElement('button', '', 'View booked jobs');
+        button.type = 'button';
+        button.dataset.key = date + '/' + name;
+        button.setAttribute('aria-expanded', 'false');
+        let frame;
+        const toggle = () => {
+          if (frame) {
+            frame.remove(); frame = null;
+            button.textContent = 'View booked jobs';
+            button.setAttribute('aria-expanded', 'false');
+            return;
+          }
+          frame = document.createElement('iframe');
+          frame.title = name + ' booked jobs requiring rescheduling on ' + date;
+          frame.src = '/route-planner/?team=1&date=' + encodeURIComponent(date) + '&worker=' + workerId;
+          article.appendChild(frame);
+          button.textContent = 'Hide booked jobs';
+          button.setAttribute('aria-expanded', 'true');
+        };
+        button.addEventListener('click', toggle);
+        article.appendChild(button);
+        if (expanded.has(button.dataset.key)) toggle();
+      }
+      body.appendChild(article);
+    }
+  }
+  section.hidden = !body.childElementCount;
+}
+
 function renderCounts(matches) {
+  renderRescheduling(matches);
   for (const { date, name, jobCount, windowCounts } of matches) {
     const element = countElements.get(date + '/' + name);
     if (element) setCount(element, jobCount, name, windowCounts);
@@ -314,11 +394,11 @@ $('checker-form').addEventListener('submit', async event => {
       match.name === route.name && match.date === route.date && match.window === route.window));
     if (bookedOnly.length) {
       for (const route of bookedOnly) {
-        const row=createElement('tr','unavailable');
+        const row=createElement('tr',route.unavailable ? 'unavailable-day' : 'unavailable');
         const day=dateFormatter.format(new Date(route.date+'T00:00:00Z'));
         row.append(createElement('td','',day),createElement('td','',route.name),
           createElement('td','',route.unavailableReason || 'No verified slot'),
-          createElement('td','',route.window+(route.full?' (full)':' (not verified)')),
+          createElement('td','',route.window+(route.unavailable?' (unavailable)':route.full?' (full)':' (not verified)')),
           createElement('td','',route.bookedArea || area));
         addRouteArrow(row,route);
         resultsBody.appendChild(row);
@@ -339,6 +419,7 @@ $('checker-form').addEventListener('submit', async event => {
 });
 
 renderCalendar();
+renderRescheduling([]);
 loadCounts();
 setInterval(() => {
   if (!document.hidden && !checkButton.disabled) loadCounts();

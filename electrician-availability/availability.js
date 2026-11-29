@@ -17,6 +17,12 @@ export function getAvailabilityStartDate(now = new Date()) {
   return today > areaSearchStartDate ? today : areaSearchStartDate;
 }
 
+// Keep unavailable workers visible for existing bookings, but never offer new slots.
+export const unavailableDays = {
+  '2026-12-03': { Alex: 'Unavailable. All booked jobs must be moved.' }
+};
+export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
+
 export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 11 };
 
 // Mason has three bookings on 30 November: offer one more before 2 December.
@@ -68,7 +74,7 @@ export const availability = {
   "12-16":["Gurdip","Mason"],
   "12-17":["Gurdip"],
   "12-18":["Gurdip","Alex"],
-  "12-19":"TBC",
+  "12-19":["Gurdip"],
   "12-21":["Gurdip","Alex"],"12-22":["Gurdip","Mason"],"12-23":["Gurdip"],"12-24":"TBC",
   "12-25":"Closed","12-26":"Closed",
   "12-28":["Gurdip"],"12-29":["Gurdip"],"12-30":["Gurdip"],"12-31":"TBC"
@@ -83,3 +89,9 @@ export const availableDates = Object.entries(availability)
   .filter(({ date }) => date === extraSaturday || date >= areaSearchStartDate)
   .sort((a, b) => a.date.localeCompare(b.date));
 
+
+// Include unavailable workers when reading booked jobs so they remain visible.
+export const scheduleDates = availableDates.map(day => ({
+  ...day,
+  electricians: [...new Set([...day.electricians, ...Object.keys(unavailableDays[day.date] || {})])]
+}));

@@ -1,4 +1,4 @@
-import {availableDates,getAvailabilityStartDate,dailyLimits,bookingLimit,bookingRule,bookingWindowLimits} from '../electrician-availability/availability.js';
+import {scheduleDates,getAvailabilityStartDate,dailyLimits,bookingLimit,bookingRule,bookingWindowLimits,unavailableFor} from '../electrician-availability/availability.js';
 import {lookupArea,suggestRoutes,appointmentWindow,routeIsBlocked,buildAreaRoutePreview} from '../lib/electrician-route-suggestions.js';
 import {readScheduleCache,savedSchedule} from '../lib/electrician-schedule-cache.js';
 const requestLimits=new Map();
@@ -36,15 +36,20 @@ export default async function handler(req, res) {
   try {
     enforceRateLimit(req);
     const start = getAvailabilityStartDate();
-    if (!availableDates.some(day => day.date >= start)) {
+    if (!scheduleDates.some(day => day.date >= start)) {
       return res.status(200).json({ matches: [], incomplete: false });
     }
-    const snapshot = savedSchedule(await readScheduleCache(), availableDates);
+    const snapshot = savedSchedule(await readScheduleCache(), scheduleDates);
     const schedule = snapshot.schedule.filter(row => row.date >= start);
     const metadata = {updatedAt:snapshot.updatedAt, stale:snapshot.stale, retryAt:snapshot.retryAt};
     // Counts and suggestions must come from the same fresh Dataforce snapshot.
-    const counts = schedule.map(({ date, name, appointments }) => ({
-      date, name, jobCount: appointments?.length ?? null,
+    const counts = schedule.map(({ date, name, appointments, stale }) => ({
+      date, name, stale, unavailableReason: unavailableFor(date, name) || null,
+      bookedAreas: [...new Set((appointments || []).map(item => {
+        const place = snapshot.locations.get(item.customerId);
+        return place ? [place.suburb, place.postcode].filter(Boolean).join(' ') : 'Area awaiting sync';
+      }))],
+      jobCount: appointments?.length ?? null,
       windowCounts: appointments ? {
         AM: appointments.filter(item => appointmentWindow(item.scheduledDate) === 'AM').length,
         PM: appointments.filter(item => appointmentWindow(item.scheduledDate) === 'PM').length,
@@ -55,7 +60,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ matches: counts, incomplete: counts.some(row => row.jobCount === null), ...metadata });
     }
 
-    const upcoming = schedule.filter(row => !row.stale && row.date >= start && (
+    const upcoming = schedule.filter(row => !unavailableFor(row.date, row.name) && !row.stale && row.date >= start && (
       row.appointments === null || (bookingLimit(row.date, row.name) != null
         
         && row.appointments.length > 0 && row.appointments.length < bookingLimit(row.date, row.name))
@@ -81,14 +86,15 @@ export default async function handler(req, res) {
           }
         }
         return [...windows].map(([window,areas]) => {
+          const unavailableReason=unavailableFor(row.date,row.name);
           const limit=bookingLimit(row.date,row.name);
           const windowsLimit=bookingWindowLimits(row.date,row.name);
           const dailyFull=row.appointments.length>=limit;
           const windowFull=row.appointments.filter(a=>appointmentWindow(a.scheduledDate)===window).length>=windowsLimit?.[window];
-          return {name:row.name,date:row.date,window,routePreview:buildAreaRoutePreview(row,target,locations,window),bookedArea:[...areas].join(' / '),
-            full:dailyFull || windowFull,
-            unavailableReason:row.stale ? 'Awaiting recent sync' : dailyFull ? 'Daily limit reached' :
-              windowFull ? window+' limit reached' : 'No verified slot'};
+          return {name:row.name,date:row.date,window,routePreview:unavailableReason ? null : buildAreaRoutePreview(row,target,locations,window),bookedArea:[...areas].join(' / '),
+            unavailable:!!unavailableReason, full:dailyFull || windowFull,
+            unavailableReason:unavailableReason || (row.stale ? 'Awaiting recent sync' : dailyFull ? 'Daily limit reached' :
+              windowFull ? window+' limit reached' : 'No verified slot')};
         });
       }),
       matches: [], candidates: suggestions.matches.map(candidate=>({ ...candidate,
