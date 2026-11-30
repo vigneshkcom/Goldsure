@@ -66,6 +66,8 @@ test('acceptance creates the canonical quote and waiting-job link, moves GHL and
  assert.equal(s.email.length,0);assert.equal(s.sms.length,0);
  assert.equal(s.callback[0].dataforce_job_id,12345);
  assert.match(r.staff_booking_url,/booking-request.html/);
+ assert.equal(r.payment_url,'https://portal.goldsure.com.au/accept-quote.html?token=calc-'+lead.quote_token,'website sends the customer to pay the $33');
+ assert.equal(r.checkout_url,null,'no Stripe key in the fixture, so only the payment page is offered');
  await s.accept();
  assert.equal(s.ghl,1,'recovery does not repeat the acceptance note');
 });
