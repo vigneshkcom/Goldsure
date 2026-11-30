@@ -49,12 +49,15 @@ test('parses the accepted QLD address into Dataforce fields', () => {
   });
 });
 
-test('creates a customer, accepted job and unassigned waiting-list appointment', async () => {
+for (const property of [
+  { address: acceptedQuote.customer_address, unitNo: '3', streetNo: '12', streetName: 'Example', streetType: 'STREET', suburb: 'Brisbane', postcode: 4000 },
+  { address: '14-24 Solandra Rd, Park Ridge South QLD 4125', unitNo: undefined, streetNo: '14-24', streetName: 'Solandra', streetType: 'ROAD', suburb: 'Park Ridge South', postcode: 4125 },
+]) test('creates an accepted waiting job for '+property.address, async () => {
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
     const value = String(url);
     calls.push({ url: value, options });
-    if (value.includes('/rest/v1/quote_emails')) return json([acceptedQuote]);
+    if (value.includes('/rest/v1/quote_emails')) return json([{...acceptedQuote, customer_address: property.address}]);
     if (value.endsWith('/authorization/token')) return json({ access_token: 'token' });
     if (value.endsWith('/jobs/search')) return json({ totalCount: 0, records: [] });
     if (value.endsWith('/customers/search')) return json({ totalCount: 0, records: [] });
@@ -83,12 +86,12 @@ test('creates a customer, accepted job and unassigned waiting-list appointment',
   assert.equal(customer.consentToSMS, 'IC');
   assert.match(customer.customerRef, /^[A-Za-z0-9]+$/, 'Dataforce rejects hyphens in customerRef');
   assert.equal(customer.customerRef, 'GSQabc123');
-  assert.equal(customer.unitNo, '3');
-  assert.equal(customer.streetNo, '12');
-  assert.equal(customer.streetName, 'Example');
-  assert.equal(customer.streetType, 'STREET');
-  assert.equal(customer.suburb, 'Brisbane');
-  assert.equal(customer.postCode, 4000);
+  assert.equal(customer.unitNo, property.unitNo);
+  assert.equal(customer.streetNo, property.streetNo);
+  assert.equal(customer.streetName, property.streetName);
+  assert.equal(customer.streetType, property.streetType);
+  assert.equal(customer.suburb, property.suburb);
+  assert.equal(customer.postCode, property.postcode);
 
   const jobCall = calls.find(call => call.url.endsWith('/jobs') && call.options.method === 'POST');
   assert.deepEqual(JSON.parse(jobCall.options.body), {
@@ -215,3 +218,4 @@ test('recovers a customer by its alphanumeric reference after a partial job-crea
   const searchCall=calls.find(c=>c.url.endsWith('/jobs/search'));
   assert.equal(JSON.parse(searchCall.options.body).filterGroups[0].filters[0].value,'SMOKE-GSQ-abc123');
 });
+
