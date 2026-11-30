@@ -29,7 +29,8 @@ async function load(){
  const completed=current.email_status==='sent'&&current.sms_status==='sent';
  const retryable=['pending','failed'];
  $('send').disabled=busy||current.paid||!current.job_id||!current.ghl_accepted||completed||(!retryable.includes(current.email_status)&&!retryable.includes(current.sms_status));
- $('sync').disabled=busy||Boolean(current.job_id&&current.ghl_accepted&&!current.sync_error);
+ const notePending=(current.email_status!=='pending'||current.sms_status!=='pending')&&!current.request_note_synced;
+ $('sync').disabled=busy||Boolean(current.job_id&&current.ghl_accepted&&!current.sync_error&&!notePending);
  return current;
 }
 async function run(action){
