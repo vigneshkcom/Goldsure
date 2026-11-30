@@ -434,7 +434,7 @@ window.initPropertyAddressAutocomplete = function initPropertyAddressAutocomplet
     const components = place.address_components || [];
     const unit = getAddressComponent(components, 'subpremise');
     const streetNumber = getAddressComponent(components, 'street_number');
-    const route = getAddressComponent(components, 'route');
+    const route = getAddressComponent(components, 'route', true);
     const suburb = getAddressComponent(components, 'locality')
       || getAddressComponent(components, 'postal_town')
       || getAddressComponent(components, 'sublocality_level_1');
@@ -449,13 +449,13 @@ window.initPropertyAddressAutocomplete = function initPropertyAddressAutocomplet
       input.focus();
       return;
     }
-    if (!street || !suburb || !/^\d{4}$/.test(postcode)) {
+    if (!streetNumber || !route || !suburb || getAddressComponent(components, 'country', true) !== 'AU' || !/^4\d{3}$/.test(postcode)) {
       showAddressError('Please choose a complete property address from the Google suggestions.');
       input.focus();
       return;
     }
 
-    input.value = place.formatted_address || `${street}, ${suburb} QLD ${postcode}`;
+    input.value = `${street}, ${suburb} QLD ${postcode}`;
     applyAddressParts({ street, suburb, state, postcode });
   });
 };
@@ -476,11 +476,11 @@ async function loadGoogleAddressAutocomplete() {
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&callback=initPropertyAddressAutocomplete`;
     script.async = true;
     script.defer = true;
-    script.onerror = () => setAddressHelp('Enter the full Queensland address, including suburb and postcode.');
+    script.onerror = () => setAddressHelp('Google address lookup is unavailable. Please refresh to try again or call (07) 2145 5155.');
     document.head.appendChild(script);
   } catch (error) {
     console.error('[accept-quote] Google address autocomplete error:', error);
-    setAddressHelp('Enter the full Queensland address, including suburb and postcode.');
+    setAddressHelp('Google address lookup is unavailable. Please refresh to try again or call (07) 2145 5155.');
   }
 }
 
@@ -569,11 +569,9 @@ async function processAcceptance() {
     document.getElementById('acceptanceForm').before(summary);
     currentQuoteRow = { ...row, selected_alarm_qty: qty };
     currentQuoteToken = token;
-    const storedAddress = parseStoredAddress(row.customer_address);
     document.getElementById('propertyAddress').value = row.customer_address || '';
-    if (storedAddress) {
-      applyAddressParts({ ...storedAddress, state: 'QLD' });
-    }
+    clearAddressParts();
+    setAddressHelp('Please choose your full property address from the Google suggestions.');
     showState('stateConfirm');
 
   } catch (err) {
@@ -589,12 +587,11 @@ async function submitAcceptance(event) {
   if (!currentQuoteRow || !currentQuoteToken) return;
 
   const enteredAddress = normaliseAddress(document.getElementById('propertyAddress').value);
-  const manuallyParsed = parseStoredAddress(enteredAddress);
-  const propertyStreet = normaliseAddress(document.getElementById('propertyStreet').value || manuallyParsed?.street);
-  const propertySuburb = normaliseAddress(document.getElementById('propertySuburb').value || manuallyParsed?.suburb);
-  const propertyPostcode = normaliseAddress(document.getElementById('propertyPostcode').value || manuallyParsed?.postcode);
+  const propertyStreet = normaliseAddress(document.getElementById('propertyStreet').value);
+  const propertySuburb = normaliseAddress(document.getElementById('propertySuburb').value);
+  const propertyPostcode = normaliseAddress(document.getElementById('propertyPostcode').value);
   const propertyState = normaliseAddress(document.getElementById('propertyState').value).toUpperCase();
-  if ((!addressConfirmed && !manuallyParsed) || propertyStreet.length < 3 || propertySuburb.length < 2 || propertyState !== 'QLD' || !/^\d{4}$/.test(propertyPostcode)) {
+  if (!addressConfirmed || enteredAddress !== `${propertyStreet}, ${propertySuburb} QLD ${propertyPostcode}` || propertyStreet.length < 3 || propertySuburb.length < 2 || propertyState !== 'QLD' || !/^4\d{3}$/.test(propertyPostcode)) {
     showAddressError('Start typing your address and choose the full Queensland address from Google.');
     document.getElementById('propertyAddress').focus();
     return;

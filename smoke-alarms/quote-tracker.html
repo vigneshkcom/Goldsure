@@ -817,6 +817,30 @@ function renderDaysPill(days, staleAfter = 3) {
   return `<span class="${cls}">${days === 0 ? 'Today' : `${days}d`}</span>`;
 }
 
+function renderDataforceRetry(q) {
+  if (!q.accepted_at || q.service_type !== 'Installation Quote' || ['rejected','expired','installed'].includes(String(q.status).toLowerCase())) return '';
+  return `<div style="margin-top:6px"><button class="reminder-btn" onclick="retryDataforce(this, '${q.id}')">Sync Dataforce job</button></div>`;
+}
+async function retryDataforce(button, id) {
+  const quote = allQuotes.find(q => String(q.id) === String(id));
+  if (!quote) return;
+  button.disabled = true;
+  button.textContent = 'Syncing job…';
+  try {
+    const response = await fetch('/api/smoke-alarms/quotes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'retry-dataforce', token: quote.quote_token })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Dataforce sync failed.');
+    button.textContent = 'Dataforce J' + result.job_id;
+    showToast('Dataforce job J' + result.job_id + ' confirmed');
+  } catch (error) {
+    button.textContent = 'Retry Dataforce sync';
+    showToast(error.message);
+  } finally { button.disabled = false; }
+}
+
 function renderBookingFee(q) {
   if (!q.accepted_at) return '';
   if (GoldsureBookingFee.received(q)) return '<div style="margin-top:8px;color:#14532d;font-size:12px">Booking fee $33 paid<br>' + esc(new Date(q.booking_fee_paid_at).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane' })) + '</div>';
@@ -883,7 +907,7 @@ function renderTable() {
       <td>${renderViewStat(q)}</td>
       <td><button class="status-btn" onclick="toggleMenu(event,this)" title="Change status"><span class="badge ${statusClass}">${statusLabel}</span><div class="status-menu">${menuItems}</div></button></td>
       <td><button class="ghl-stage-btn status-btn" onclick="toggleGhlMenu(event,this,'${q.id}')" data-email="${esc((q.customer_email||'').toLowerCase().trim())}" title="Change GHL pipeline stage"><span id="ghl-${q.id}" class="${ghlBadgeCls}">${esc(ghlBadgeText)}</span><div class="status-menu ghl-stage-menu" id="ghl-menu-${q.id}"></div></button><br><button class="ghln-link" onclick="openQuoteGhlNotes('${q.id}')">View GHL notes</button></td>
-      <td><a class="view-btn" href="/smoke-alarms/quote.html?token=${encodeURIComponent(q.quote_token)}&source=tracker" target="_blank">View</a>${renderBookingFee(q)}</td>
+      <td><a class="view-btn" href="/smoke-alarms/quote.html?token=${encodeURIComponent(q.quote_token)}&source=tracker" target="_blank">View</a>${renderBookingFee(q)}${renderDataforceRetry(q)}</td>
       <td><div class="row-actions"><button class="reminder-btn" onclick="sendReminder('${q.id}')" ${canRemind && !q._reminderSending ? '' : 'disabled'}>${q._reminderSending ? 'Sending…' : 'Remind'}</button></div></td>
       <td>${renderDaysPill(reminderAgeDays, 2)}</td>
       <td><span class="count-badge${reminderCount > 0 ? ' has-reminders' : ''}">${reminderCount}</span></td>

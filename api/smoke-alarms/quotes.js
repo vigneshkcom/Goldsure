@@ -1,7 +1,8 @@
 import acceptHandler from './accept.js';
+import { syncAcceptedSmokeAlarmStage } from '../../lib/ghl-smoke-alarm-stage.js';
 import { sendBookingFeeReminder } from '../../lib/smoke-booking-reminder.js';
 import { adjustSmokeQuote } from '../../lib/smoke-quote-adjustment.js';
-import { parseAcceptedPropertyAddress, pushStaffSmokeQuoteToDataforce } from '../../lib/dataforce-smoke-quote.js';
+import { parseAcceptedPropertyAddress, pushStaffSmokeQuoteToDataforce, syncAcceptedSmokeQuoteToDataforce } from '../../lib/dataforce-smoke-quote.js';
 import { createBookingFeeCheckout, isValidQuoteToken } from '../../lib/smoke-stripe.js';
 
 // Customer-facing quote support actions.
@@ -11,6 +12,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
 
   const { action, token } = req.body || {};
+  if (action === 'retry-dataforce') return retryAcceptedDataforce(req, res);
   if (action === 'staff-push-dataforce') return pushStaffQuote(req, res);
   if (action === 'accept-customer') return acceptCustomer(req, res);
   if (action === 'create-checkout') return createCheckout(req, res);
@@ -175,5 +177,24 @@ async function pushStaffQuote(req, res) {
   } catch(error){
     console.error('[Staff smoke Dataforce push]',error.message,error.dataforceDetails?JSON.stringify(error.dataforceDetails):'');
     return res.status(502).json({error:'Could not push this quote to Dataforce. Please try again; an existing quote job will be reused.'});
+  }
+}
+
+async function retryAcceptedDataforce(req, res) {
+  const token = req.body?.token;
+  if (!isValidQuoteToken(token)) return res.status(400).json({ error: 'Invalid quote link.' });
+  try {
+    // Re-read the accepted quote. Browser-supplied prices and customer details
+    // are deliberately ignored; existing tracked jobs are reused on retry.
+    const result = await syncAcceptedSmokeQuoteToDataforce({ quoteToken: token });
+    if (!result.synced) return res.status(409).json({ error: 'A customer-accepted quote with a complete Queensland address is required.' });
+    if (!result.productsSynced) return res.status(502).json({ error: 'The job exists, but its products need review. Please retry.', job_id: result.jobId });
+    let ghl = {};
+    try { ghl = await syncAcceptedSmokeAlarmStage({ quoteToken: token, dataforceJobId: result.jobId }); }
+    catch (error) { console.error('[Smoke Dataforce retry] GHL failed', error.message); }
+    return res.status(200).json({ success: true, job_id: result.jobId, products_synced: true, ghl_synced: ghl.synced === true });
+  } catch (error) {
+    console.error('[Smoke Dataforce retry]', error.message, error.dataforceDetails ? JSON.stringify(error.dataforceDetails) : '');
+    return res.status(502).json({ error: 'Dataforce could not confirm the job. Please retry; an existing quote job will be reused.' });
   }
 }
