@@ -118,3 +118,24 @@ test('unsigned action requests and scanners cannot trigger customer messages',as
   assert.equal(res.code,401);
  }
 });
+
+test('minimal database writes can return empty 201 and 200 bodies on acceptance, retry and unlock', async()=>{
+ const s=fixture(), original=s.options.fetchImpl;
+ s.options.fetchImpl=async(url,init={})=>{
+   const response=await original(url,init);
+   if(new URL(url).hostname==='fixture.supabase.co' && ['POST','PATCH'].includes(init.method) && !String(init.headers?.Prefer||'').includes('return=representation')){
+     return new Response(null,{status:init.method==='POST'?201:200});
+   }
+   return response;
+ };
+ const result=await s.accept();
+ assert.equal(result.job_id,12345);
+ assert.equal(result.ghl_accepted,true);
+ assert.equal(s.record.lock_token,null);
+ await s.accept();
+ assert.equal(s.ghl,1);
+ assert.equal((await s.send()).success,true);
+ assert.equal(s.email.length,1);
+ assert.equal(s.sms.length,1);
+ assert.equal(s.record.lock_token,null);
+});
