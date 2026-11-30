@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {smokeGhlStoreFixture} from './helpers/smoke-ghl-store-fixture.mjs';
 
 import { syncAcceptedQuoteStage, syncAcceptedSmokeAlarmStage } from '../lib/ghl-smoke-alarm-stage.js';
 
 const env = {
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_ANON_KEY: 'anon-key',
+  SUPABASE_SERVICE_ROLE_KEY: 'service-key',
   GHL_API_KEY: 'ghl-key',
   GHL_LOCATION_ID: 'location-1',
 };
@@ -17,15 +19,17 @@ const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), 
 
 test('moves the matching Smoke Alarms opportunity to the exact Quote Accepted stage', async () => {
   const calls = [];
+  const store=smokeGhlStoreFixture();
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url: String(url), options });
+    if(store.handles(url))return store.fetch(url,options);
     if (String(url).includes('/rest/v1/quote_emails')) {
       return jsonResponse([{ customer_name: 'Test Customer', customer_email: 'customer@example.com', customer_phone: '0412 345 678', customer_address: '12 Example Street, Brisbane QLD 4000', status: 'accepted', accepted: true, accepted_at: '2026-10-01T00:00:00.000Z' }]);
     }
     if (String(url).includes('/contacts/?')) {
       return jsonResponse({ contacts: [{ id: 'contact-1', email: 'customer@example.com', phone: '+61 412 345 678' }] });
     }
-    if (String(url).includes('/contacts/contact-1/notes')) return jsonResponse({ note: { id: 'note-1' } });
+    if (String(url).includes('/contacts/contact-1/notes')) return jsonResponse(options.method==='POST'?{ note: { id: 'note-1' } }:{notes:[]});
     if (String(url).includes('/locations/location-1/customFields')) {
       return jsonResponse({ customFields: [{ id: 'job-id-field', name: 'Job ID', fieldKey: 'opportunity.job_id' }] });
     }
@@ -47,7 +51,7 @@ test('moves the matching Smoke Alarms opportunity to the exact Quote Accepted st
         status: 'open',
       }] });
     }
-    if (String(url).endsWith('/opportunities/opportunity-1')) return jsonResponse({ success: true });
+    if (String(url).endsWith('/opportunities/opportunity-1')) return jsonResponse({ opportunity:{id:'opportunity-1',pipelineId:'smoke-pipeline',contactId:'contact-1',pipelineStageId:'quote-sent-stage',status:'open'} });
     throw new Error(`Unexpected request: ${url}`);
   };
 
@@ -55,18 +59,18 @@ test('moves the matching Smoke Alarms opportunity to the exact Quote Accepted st
 
   assert.equal(result.moved, true);
   assert.equal(result.stageId, 'accepted-stage');
-  const update = calls.find(call => call.url.endsWith('/opportunities/opportunity-1') && JSON.parse(call.options.body).pipelineStageId);
+  const update = calls.find(call => call.options.method==='PUT' && call.url.endsWith('/opportunities/opportunity-1') && JSON.parse(call.options.body).pipelineStageId);
   assert.equal(update.options.method, 'PUT');
   assert.deepEqual(JSON.parse(update.options.body), { pipelineStageId: 'accepted-stage' });
-  const note = calls.find(call => call.url.endsWith('/contacts/contact-1/notes'));
+  const note = calls.find(call => call.options.method==='POST' && call.url.endsWith('/contacts/contact-1/notes'));
   assert.equal(note.options.method, 'POST');
   assert.equal(
     JSON.parse(note.options.body).body,
-    'Smoke alarm quote accepted\nCustomer: Test Customer\nProperty address: 12 Example Street, Brisbane QLD 4000\nDataforce job: 601 (Waiting list)'
+    'Smoke alarm quote accepted\nCustomer: Test Customer\nProperty address: 12 Example Street, Brisbane QLD 4000\nDataforce job: 601 (Waiting list)\nQuote reference: quote-token'
   );
   assert.equal(result.noteAdded, true);
   const jobFieldUpdate = calls.find(call =>
-    call.url.endsWith('/opportunities/opportunity-1') && JSON.parse(call.options.body).customFields
+    call.options.method==='PUT' && call.url.endsWith('/opportunities/opportunity-1') && JSON.parse(call.options.body).customFields
   );
   assert.deepEqual(JSON.parse(jobFieldUpdate.options.body), {
     customFields: [{ id: 'job-id-field', fieldValue: '601' }],
@@ -90,21 +94,24 @@ test('does not call GHL unless the quote token resolves to an accepted quote', a
 
 test('treats an opportunity already in Quote Accepted as synchronized without updating it', async () => {
   const calls = [];
+  const store=smokeGhlStoreFixture();
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url: String(url), options });
+    if(store.handles(url))return store.fetch(url,options);
     if (String(url).includes('/rest/v1/quote_emails')) {
       return jsonResponse([{ customer_name: 'Test Customer', customer_email: 'customer@example.com', customer_phone: '', customer_address: '12 Example Street, Brisbane QLD 4000', status: 'accepted', accepted: true, accepted_at: '2026-10-01T00:00:00.000Z' }]);
     }
     if (String(url).includes('/contacts/?')) {
       return jsonResponse({ contacts: [{ id: 'contact-1', email: 'customer@example.com' }] });
     }
-    if (String(url).includes('/contacts/contact-1/notes')) return jsonResponse({ note: { id: 'note-1' } });
+    if (String(url).includes('/contacts/contact-1/notes')) return jsonResponse(options.method==='POST'?{ note: { id: 'note-1' } }:{notes:[]});
     if (String(url).includes('/opportunities/pipelines')) {
       return jsonResponse({ pipelines: [{ id: 'smoke-pipeline', name: 'Smoke Alarms', stages: [{ id: 'accepted-stage', name: 'Quote Accepted' }] }] });
     }
     if (String(url).includes('/opportunities/search')) {
       return jsonResponse({ opportunities: [{ id: 'opportunity-1', pipelineId: 'smoke-pipeline', pipelineStageId: 'accepted-stage', status: 'open' }] });
     }
+    if (String(url).endsWith('/opportunities/opportunity-1')) return jsonResponse({ opportunity:{id:'opportunity-1',pipelineId:'smoke-pipeline',contactId:'contact-1',pipelineStageId:'accepted-stage',status:'open'} });
     throw new Error(`Unexpected request: ${url}`);
   };
 
@@ -162,3 +169,4 @@ for (const service of [
     assert.match(calls[0].url, new RegExp(`/rest/v1/${service.quoteTable}\\?`));
   });
 }
+

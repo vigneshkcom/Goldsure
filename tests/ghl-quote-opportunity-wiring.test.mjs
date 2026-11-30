@@ -22,10 +22,9 @@ test('Smoke Alarm quote sends create or reuse a Quote Sent opportunity', async (
   const smoke = await read('api/smoke-alarms/send.js');
 
   assert.match(smoke, /findOrCreateGhlContact\(\{[\s\S]*?phone: customer_phone,[\s\S]*?email: to_email/);
-  assert.match(smoke, /opportunityName: `\$\{customer_name \|\| 'Customer'\} - Direct Call`/);
-  assert.match(smoke, /pipelineIdEnv: process\.env\.SMOKE_ALARMS_PIPELINE_ID/);
-  assert.match(smoke, /nameHints: \['smoke alarms', 'smoke alarm'\]/);
-  assert.match(smoke, /stageNames: \[process\.env\.SMOKE_ALARMS_QUOTE_SENT_STAGE_NAME \|\| 'Quote Sent'/);
-  assert.match(smoke, /source: 'Direct Call'/);
-  assert.doesNotMatch(smoke, /opportunityName:[^\n]*—/);
+  assert.match(smoke, /import \{ syncSentSmokeAlarmStage \}/);
+  assert.match(smoke, /syncSentSmokeAlarmStage\(\{ quoteToken: token \}\)/);
+  assert.match(smoke, /if \(synced\.synced\)/);
+  assert.doesNotMatch(smoke, /ensureOpportunityInStage/);
 });
+

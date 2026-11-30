@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {smokeGhlStoreFixture} from './helpers/smoke-ghl-store-fixture.mjs';
 import { syncAcceptedSmokeAlarmStage } from '../lib/ghl-smoke-alarm-stage.js';
 
 const env = { SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k', GHL_API_KEY: 'g', GHL_LOCATION_ID: 'loc' };
@@ -9,23 +10,30 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), { status
 
 function ghl({ contacts = [], opportunities = [], contactSearchOnly = null, failFirstPipeline = false } = {}) {
   const calls = [];
+  const store=smokeGhlStoreFixture();
   let pipelineFails = failFirstPipeline ? 1 : 0;
   const fetchImpl = async (url, init = {}) => {
     const u = String(url); calls.push({ url: u, init });
+    if(store.handles(url))return store.fetch(url,init);
     if (u.includes('/rest/v1/quote_emails')) return json([quote]);
     if (u.includes('/contacts/?')) {
       const q = new URL(u).searchParams.get('query');
       return json({ contacts: contactSearchOnly && q !== contactSearchOnly ? [] : contacts });
     }
-    if (u.endsWith('/contacts/') && init.method === 'POST') return json({ contact: { id: 'new-contact' } });
-    if (u.includes('/notes')) return json({});
+    if (u.endsWith('/contacts/upsert') && init.method === 'POST') return json({ contact: { id: 'new-contact' } });
+    if (u.includes('/notes')) return json(init.method==='POST'?{}:{notes:[]});
     if (u.includes('/opportunities/pipelines')) {
       if (pipelineFails-- > 0) return json({}, 503);
       return json({ pipelines: [{ id: 'smoke', name: 'Smoke Alarms', stages: [{ id: 'new', name: 'New Lead' }, { id: 'qa', name: 'Quote Accepted' }] }] });
     }
     if (u.includes('/opportunities/search')) return json({ opportunities });
-    if (u.endsWith('/opportunities/') && init.method === 'POST') return json({ opportunity: { id: 'new-opp' } });
+    if (u.endsWith('/opportunities/upsert') && init.method === 'POST') return json({ opportunity: { id: 'new-opp' } });
+    if (!init.method && /\/opportunities\/(opp-1|new-opp)$/.test(u)) {
+      const id=u.split('/').pop();
+      return json({opportunity:{id,contactId:contacts[0]?.id||'new-contact',pipelineId:'smoke',pipelineStageId:'new',status:opportunities.find(o=>o.id===id)?.status||'open'}});
+    }
     if (u.includes('/opportunities/opp-1') && init.method === 'PUT') return json({});
+    if (u.includes('/opportunities/new-opp') && init.method === 'PUT') return json({});
     if (u.includes('/customFields')) return json({ customFields: [] });
     throw new Error('Unexpected ' + u);
   };
@@ -45,11 +53,11 @@ test('a contact the website never created is created, then given an accepted dea
   const g = ghl({ contacts: [], opportunities: [] });
   const r = await run(g);
   assert.equal(r.moved, true);
-  assert.equal(r.reason, 'created-in-quote-accepted');
-  const create = g.calls.find(c => c.url.endsWith('/contacts/') && c.init.method === 'POST');
+  assert.equal(r.reason, 'moved');
+  const create = g.calls.find(c => c.url.endsWith('/contacts/upsert') && c.init.method === 'POST');
   assert.equal(JSON.parse(create.init.body).email, 'jodalby@icloud.com');
-  const opp = g.calls.find(c => c.url.endsWith('/opportunities/') && c.init.method === 'POST');
-  assert.equal(JSON.parse(opp.init.body).pipelineStageId, 'qa');
+  const opp = g.calls.find(c => c.url.endsWith('/opportunities/upsert') && c.init.method === 'POST');
+  assert.equal(JSON.parse(opp.init.body).pipelineStageId, undefined);
   assert.equal(JSON.parse(opp.init.body).contactId, 'new-contact');
 });
 
@@ -57,12 +65,13 @@ test('a contact with no deal in the Smoke Alarms pipeline gets one in Quote Acce
   const g = ghl({ contacts: [{ id: 'c1', email: 'jodalby@icloud.com' }], opportunities: [{ id: 'other', pipelineId: 'hws', pipelineStageId: 'x', status: 'open' }] });
   const r = await run(g);
   assert.equal(r.moved, true);
-  assert.ok(g.calls.some(c => c.url.endsWith('/opportunities/') && c.init.method === 'POST'));
+  assert.ok(g.calls.some(c => c.url.endsWith('/opportunities/upsert') && c.init.method === 'POST'));
 });
 
-test('a lost or won deal is not reused for a new accepted quote', async () => {
+test('a lost deal is preserved without creating another opportunity', async () => {
   const g = ghl({ contacts: [{ id: 'c1', email: 'jodalby@icloud.com' }], opportunities: [{ id: 'opp-1', pipelineId: 'smoke', pipelineStageId: 'new', status: 'lost' }] });
-  assert.equal((await run(g)).reason, 'created-in-quote-accepted');
+  assert.equal((await run(g)).reason, 'later-stage-preserved');
+  assert.equal(g.calls.some(c=>c.url.endsWith('/opportunities/upsert')),false);
 });
 
 test('a differently formatted phone number still finds the contact', async () => {
@@ -70,7 +79,7 @@ test('a differently formatted phone number still finds the contact', async () =>
     opportunities: [{ id: 'opp-1', pipelineId: 'smoke', pipelineStageId: 'new', status: 'open' }] });
   const r = await run(g);
   assert.equal(r.moved, true);
-  assert.equal(g.calls.some(c => c.url.endsWith('/contacts/') && c.init.method === 'POST'), false, 'must not create a duplicate contact');
+  assert.equal(g.calls.some(c => c.url.endsWith('/contacts/upsert') && c.init.method === 'POST'), false, 'must not create a duplicate contact');
 });
 
 test('a transient GHL 503 is retried rather than leaving the lead in New Lead', async () => {
@@ -78,3 +87,4 @@ test('a transient GHL 503 is retried rather than leaving the lead in New Lead', 
     opportunities: [{ id: 'opp-1', pipelineId: 'smoke', pipelineStageId: 'new', status: 'open' }] });
   assert.equal((await run(g)).moved, true);
 });
+

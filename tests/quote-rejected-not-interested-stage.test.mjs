@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {smokeGhlStoreFixture} from './helpers/smoke-ghl-store-fixture.mjs';
 
 import { syncRejectedQuoteStageForTable } from '../lib/ghl-smoke-alarm-stage.js';
 
 const env = {
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_ANON_KEY: 'anon-key',
+  SUPABASE_SERVICE_ROLE_KEY: 'service-key',
   GHL_API_KEY: 'ghl-key',
   GHL_LOCATION_ID: 'location-1',
 };
@@ -17,14 +19,16 @@ const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), 
 
 function ghlFetch({ table, quoteStatus = 'rejected', oppStatus = 'open', oppStage = 'quote-sent-stage', pipeline, stages }) {
   const calls = [];
+  const store=smokeGhlStoreFixture();
   const fetchImpl = async (url, options = {}) => {
     const u = String(url);
     calls.push({ url: u, options });
+    if(store.handles(url))return store.fetch(url,options);
     if (u.includes(`/rest/v1/${table}`)) return jsonResponse([{ customer_email: 'c@example.com', customer_phone: '0412 345 678', status: quoteStatus, accepted: false }]);
     if (u.includes('/contacts/?')) return jsonResponse({ contacts: [{ id: 'contact-1', email: 'c@example.com' }] });
     if (u.includes('/opportunities/pipelines')) return jsonResponse({ pipelines: [{ id: 'pipe-1', name: pipeline, stages }] });
     if (u.includes('/opportunities/search')) return jsonResponse({ opportunities: [{ id: 'opp-1', pipelineId: 'pipe-1', pipelineStageId: oppStage, status: oppStatus }] });
-    if (u.endsWith('/opportunities/opp-1')) return jsonResponse({ success: true });
+    if (u.endsWith('/opportunities/opp-1')) return jsonResponse({ opportunity:{id:'opp-1',contactId:'contact-1',pipelineId:'pipe-1',pipelineStageId:oppStage,status:oppStatus} });
     throw new Error(`Unexpected request: ${u}`);
   };
   return { calls, fetchImpl };
@@ -95,3 +99,4 @@ test('unsupported table is a no-op', async () => {
   const result = await syncRejectedQuoteStageForTable({ quoteToken: 'tok', quoteTable: 'sms_messages', fetchImpl: async () => { throw new Error('no'); }, env });
   assert.deepEqual(result, { moved: false, reason: 'unsupported-quote-table' });
 });
+

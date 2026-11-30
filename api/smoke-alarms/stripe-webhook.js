@@ -3,7 +3,7 @@ import {syncSmokeBookingPayment} from '../../lib/smoke-dataforce-payment.js';
 
 import { BOOKING_FEE_CENTS, isValidQuoteToken, verifyStripeSignature } from '../../lib/smoke-stripe.js';
 
-import { syncSmokeBookingPaymentNote, syncAcceptedQuoteStage } from '../../lib/ghl-smoke-alarm-stage.js';
+import { syncSmokeBookingPaymentNote, syncPaidSmokeAlarmStage } from '../../lib/ghl-smoke-alarm-stage.js';
 import { queuePaymentCorrection } from '../../lib/smoke-acceptance-notifications.js';
 
 // Stripe needs the exact raw body to verify the signature.
@@ -102,27 +102,23 @@ export default async function handler(req, res) {
     console.error('[Smoke Stripe] GHL payment note needs retry', paymentNote.reason);
     return res.status(500).json({ error: 'Payment recorded; GHL payment note needs retry.' });
   }
-  // Recheck the opportunity after payment, including customers who paid later
-  // through a reminder link. Reuse the stage-only sync to avoid duplicate notes.
+  // Verified payment advances the same opportunity into the paid stage.
+  // Repeated events preserve paid, scheduled and won/installed opportunities.
   let paymentStage;
   try {
-    paymentStage = await syncAcceptedQuoteStage({
-      quoteToken: token, quoteTable: 'quote_emails', pipelineNames: ['Smoke Alarms'],
-      pipelineId: process.env.SMOKE_ALARMS_PIPELINE_ID,
-      stageId: process.env.SMOKE_ALARMS_QUOTE_ACCEPTED_STAGE_ID,
-      createIfMissing: true,
-    });
+    paymentStage = await syncPaidSmokeAlarmStage({ quoteToken: token, checkoutSessionId: session.id });
   } catch (error) {
     console.error('[Smoke Stripe] GHL paid stage failed', error.message);
     paymentStage = { moved: false, reason: 'ghl-stage-failed-network' };
   }
-  if (!paymentStage.moved && paymentStage.reason !== 'already-in-quote-accepted') {
+  if (!paymentStage.synced) {
     console.error('[Smoke Stripe] GHL paid stage needs retry', paymentStage.reason);
-    return res.status(500).json({ error: 'Payment recorded; GHL Quote Accepted stage needs retry.' });
+    return res.status(500).json({ error: 'Payment recorded; GHL Payment Received stage needs retry.' });
   }
   if(!dataforcePayment.synced)return res.status(500).json({error:'Payment received; Dataforce payment sync needs retry or review.',dataforce_payment_status:dataforcePayment.status});
-  return res.status(200).json({ received: true, ghl_payment_note_synced: true, ghl_quote_accepted_synced: true,
+  return res.status(200).json({ received: true, ghl_payment_note_synced: true, ghl_payment_received_synced: true,
     dataforce_payment_synced:true,dataforce_job_id:dataforcePayment.jobId,dataforce_transaction_id:dataforcePayment.transactionId });
 }
+
 
 

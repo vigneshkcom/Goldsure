@@ -98,6 +98,15 @@ test('acceptance creates the canonical quote and waiting-job link, moves GHL and
  await s.accept();
  assert.equal(s.ghl,1,'recovery does not repeat the acceptance note');
 });
+
+test('calculator recovery accepts an existing paid or installed GHL stage as synchronized',async()=>{
+ const s=fixture();
+ s.options.syncGhl=async()=>({synced:true,moved:false,reason:'later-stage-preserved',opportunityId:'existing'});
+ const result=await s.accept();
+ assert.equal(result.ghl_accepted,true);
+ assert.equal(s.record.sync_error,null);
+ assert.equal(s.jobs,1);
+});
 test('request sends both channels to stored recipients and repeated clicks do not resend',async()=>{
  const s=fixture();await s.accept();
  assert.equal((await s.send()).success,true);
@@ -178,4 +187,5 @@ test('minimal database writes can return empty 201 and 200 bodies on acceptance,
  assert.equal(s.sms.length,1);
  assert.equal(s.record.lock_token,null);
 });
+
 

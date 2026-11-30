@@ -4,7 +4,7 @@ import { sendHostingerMail } from '../../lib/hostinger-mail.js';
 import { sendResendMail } from '../../lib/resend-mail.js';
 import { SMSGATE_API } from '../../lib/sms-gate.js';
 import { findOrCreateGhlContact } from '../../lib/ghl-contact.js';
-import { ensureOpportunityInStage } from '../../lib/ghl-opportunity.js';
+import { syncSentSmokeAlarmStage } from '../../lib/ghl-smoke-alarm-stage.js';
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -548,16 +548,9 @@ export default async function handler(req, res) {
             console.error('[QuoteNote] GHL note failed:', nRes.status, detail.slice(0, 200));
           }
 
-          // Reuse the open Smoke Alarms deal or create one directly in Quote Sent.
-          const synced = await ensureOpportunityInStage({
-            contactId: found.contactId,
-            opportunityName: `${customer_name || 'Customer'} - Direct Call`,
-            pipelineIdEnv: process.env.SMOKE_ALARMS_PIPELINE_ID || '',
-            nameHints: ['smoke alarms', 'smoke alarm'],
-            stageNames: [process.env.SMOKE_ALARMS_QUOTE_SENT_STAGE_NAME || 'Quote Sent', 'Quote Sent', 'Quoted', 'Quote'],
-            source: 'Direct Call',
-          });
-          if (synced) {
+          // Quote sends share the same persisted opportunity as acceptance/payment.
+          const synced = await syncSentSmokeAlarmStage({ quoteToken: token });
+          if (synced.synced) {
             ghlStageMoved = true;
             console.log('[QuoteStage] Smoke Alarms opportunity synchronized:', synced.opportunityId);
           } else {
@@ -586,3 +579,4 @@ export default async function handler(req, res) {
     });
   }
 }
+
