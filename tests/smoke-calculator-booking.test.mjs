@@ -8,6 +8,34 @@ const lead={id:'123e4567-e89b-12d3-a456-426614174000',quote_token:'1234567890abc
 const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture',SMOKE_CALCULATOR_BRIDGE_SECRET:'fixture-signing-secret',SMSGATE_USERNAME:'fixture',SMSGATE_PASSWORD:'fixture'};
 const json=data=>new Response(JSON.stringify(data));
 
+test('confirmed Coomera quote opens Stripe only on an explicit pay request and reuses its saved booking',async()=>{
+ const s=fixture(),checkoutCalls=[],base=s.options.fetchImpl;
+ s.options.env={...env,STRIPE_SECRET_KEY:'sk_test_fixture'};
+ s.options.fetchImpl=async(url,init={})=>{
+   if(String(url)==='https://api.stripe.com/v1/checkout/sessions'){
+     checkoutCalls.push(init);assert.equal(init.body.get('line_items[0][price_data][unit_amount]'),'3300');
+     return json({id:'cs_fixture',url:'https://checkout.stripe.com/c/pay/cs_fixture'});
+   }
+   return base(url,init);
+ };
+ const coomera={...lead,property_address:'3/17 Park Esplanade, Coomera QLD 4209'};
+ await acceptCalculatorQuote(coomera,s.options);assert.equal(checkoutCalls.length,0);
+ const paidChoice=await acceptCalculatorQuote(coomera,{...s.options,requestCheckout:true});
+ assert.equal(paidChoice.checkout_url,'https://checkout.stripe.com/c/pay/cs_fixture');assert.equal(paidChoice.job_id,12345);
+ assert.equal(s.quote.quote_token,'calc-'+lead.quote_token);
+ await acceptCalculatorQuote(coomera,{...s.options,requestCheckout:true});
+ assert.equal(checkoutCalls[0].headers['Idempotency-Key'],checkoutCalls[1].headers['Idempotency-Key']);
+ Object.assign(s.quote,{booking_fee_paid_at:new Date().toISOString(),booking_fee_amount:33});
+ const already=await acceptCalculatorQuote(coomera,{...s.options,requestCheckout:true});
+ assert.equal(already.already_paid,true);assert.equal(already.checkout_url,null);assert.equal(checkoutCalls.length,2);
+ assert.equal(s.email.length,0);assert.equal(s.sms.length,0);
+});
+test('unconfirmed calculator suburb cannot create Checkout through the signed bridge',async()=>{
+ const s=fixture();
+ await assert.rejects(()=>acceptCalculatorQuote(lead,{...s.options,requestCheckout:true}),/confirm service availability/);
+ assert.equal(s.quote,null);assert.equal(s.jobs,0);
+});
+
 test('booking requests use the customer token without a password',()=>{
  assert.equal(isCalculatorBookingToken('calc-'+lead.quote_token),true);
  assert.equal(isCalculatorBookingToken('other-quote'),false);

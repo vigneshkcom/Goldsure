@@ -98,7 +98,7 @@ for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and
     if(store.handles(url))return store.fetch(url,init);
     if (String(url).includes('/rest/v1/smoke_booking_payments') || String(url).startsWith('https://asap-api.dataforce.com.au/')) return ledger.fetchImpl(url,init);
     if (String(url).includes('/rest/v1/smoke_calculator_bookings')) return new Response(JSON.stringify([{lead_token:token.replace(/^calc-/,''),dataforce_job_id:37547,ghl_accepted_at:new Date().toISOString()}]));
-    if (String(url).startsWith('https://smokealarms.goldsure.com.au/api/smoke-alarm/booking-status')) return new Response('{}');
+    if (String(url).startsWith('https://smokealarms.goldsure.com.au/api/smoke-alarm/booking-status')) return new Response(JSON.stringify(JSON.parse(init.body).action==='quote-reference'?{quote_number:'GS-SA-W000123'}:{}));
     if (String(url).includes('/rest/v1/smoke_acceptance_notifications')) {
       if (init.method === 'POST') queued.push(JSON.parse(init.body));
       return new Response(JSON.stringify(init.method === 'POST' ? [] : [{ quote_token: token, due_at: new Date().toISOString(), payload: {} }]));

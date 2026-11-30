@@ -694,7 +694,7 @@ function applyFilters() {
     const targetToken = new URLSearchParams(location.search).get('quote_token');
     if (targetToken && q.quote_token !== targetToken) return false;
     const sentAt = new Date(q.sent_at);
-    if (search) { const hay = `${q.customer_name||''} ${q.customer_email||''} ${q.customer_phone||''} ${q.agent_name||''}`.toLowerCase(); const digits = search.replace(/\D/g,''); const phone = String(q.customer_phone||'').replace(/\D/g,''); if (!hay.includes(search) && !(digits.length >= 6 && phone.endsWith(digits.slice(-9)))) return false; }
+    if (search) { const hay = `${q.quote_number||(!String(q.quote_token||'').startsWith('calc-')?'GS-SA-P'+String(q.id).padStart(6,'0'):'')} ${q.customer_name||''} ${q.customer_email||''} ${q.customer_phone||''} ${q.agent_name||''}`.toLowerCase(); const digits = search.replace(/\D/g,''); const phone = String(q.customer_phone||'').replace(/\D/g,''); if (!hay.includes(search) && !(digits.length >= 6 && phone.endsWith(digits.slice(-9)))) return false; }
     if (service && !(q.service_type||'').toLowerCase().includes(service)) return false;
     const quoteLead = (q.customer_type||'digital').toLowerCase();
     if (lead === 'direct' && !['direct', 'letterbox'].includes(quoteLead)) return false;
@@ -908,7 +908,7 @@ function renderTable() {
     return `<tr>
       <td><input type="checkbox" class="row-check" value="${q.id}" onchange="updateDeleteBtn()"></td>
       <td class="td-date">${date}</td>
-      <td><div class="td-name">${esc(q.customer_name||'—')}${renderDuplicateBadge(q)}</div>${q.customer_phone?`<div class="td-sub td-mono-sub">${esc(q.customer_phone)}</div>`:''}${q.customer_email?`<div class="td-sub">${esc(q.customer_email)}</div>`:''}${q.customer_address?`<div class="td-sub td-addr">${esc(q.customer_address)}</div>`:''}</td>
+      <td><div class="td-name">${esc(q.customer_name||'-')}${renderDuplicateBadge(q)}</div><div class="td-sub">${esc(q.quote_number||(!String(q.quote_token||'').startsWith('calc-')?'GS-SA-P'+String(q.id).padStart(6,'0'):'Website quote'))}</div>${q.customer_phone?`<div class="td-sub td-mono-sub">${esc(q.customer_phone)}</div>`:''}${q.customer_email?`<div class="td-sub">${esc(q.customer_email)}</div>`:''}${q.customer_address?`<div class="td-sub td-addr">${esc(q.customer_address)}</div>`:''}</td>
       <td><span class="lead-badge ${leadClass}">${leadLabel}</span></td>
       <td>${agentChip(q.agent_name)}</td>
       <td class="td-mono">${q.alarm_qty||0}</td>
@@ -1431,3 +1431,4 @@ async function sendUpdatedQuote(event) {
 
 </body>
 </html>
+

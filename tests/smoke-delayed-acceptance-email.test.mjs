@@ -182,7 +182,7 @@ test('older accepted quotes without an acceptance queue still deliver one staff 
   assert.equal((await run()).sent, 1);
   assert.equal((await run()).sent, 0);
   const mail = [...state.sends.values()][0];
-  assert.match(mail.subject, /Payment Received \| \$33 RECEIVED \| Pamela Whitehouse/);
+  assert.match(mail.subject, /Payment Received \| \$33 RECEIVED \| Goldsure quote \| Pamela Whitehouse/);
   assert.match(mail.html, /customer has paid their \$33 booking fee via Stripe/);
   assert.ok(mail.to.includes('vignesh@goldsure.com.au'));
   assert.equal(state.sends.size, 1);

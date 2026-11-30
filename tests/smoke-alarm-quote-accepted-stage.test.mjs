@@ -24,7 +24,7 @@ test('moves the matching Smoke Alarms opportunity to the exact Quote Accepted st
     calls.push({ url: String(url), options });
     if(store.handles(url))return store.fetch(url,options);
     if (String(url).includes('/rest/v1/quote_emails')) {
-      return jsonResponse([{ customer_name: 'Test Customer', customer_email: 'customer@example.com', customer_phone: '0412 345 678', customer_address: '12 Example Street, Brisbane QLD 4000', status: 'accepted', accepted: true, accepted_at: '2026-10-01T00:00:00.000Z' }]);
+      return jsonResponse([{ id:123,customer_name: 'Test Customer', customer_email: 'customer@example.com', customer_phone: '0412 345 678', customer_address: '12 Example Street, Brisbane QLD 4000', status: 'accepted', accepted: true, accepted_at: '2026-10-01T00:00:00.000Z' }]);
     }
     if (String(url).includes('/contacts/?')) {
       return jsonResponse({ contacts: [{ id: 'contact-1', email: 'customer@example.com', phone: '+61 412 345 678' }] });
@@ -66,7 +66,7 @@ test('moves the matching Smoke Alarms opportunity to the exact Quote Accepted st
   assert.equal(note.options.method, 'POST');
   assert.equal(
     JSON.parse(note.options.body).body,
-    'Smoke alarm quote accepted\nCustomer: Test Customer\nProperty address: 12 Example Street, Brisbane QLD 4000\nDataforce job: 601 (Waiting list)\nQuote reference: quote-token'
+    'Smoke alarm quote accepted\nCustomer: Test Customer\nProperty address: 12 Example Street, Brisbane QLD 4000\nDataforce job: 601 (Waiting list)\nQuote reference: GS-SA-P000123'
   );
   assert.equal(result.noteAdded, true);
   const jobFieldUpdate = calls.find(call =>

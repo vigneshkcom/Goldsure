@@ -153,3 +153,17 @@ test('losing the database lease prevents the external stage mutation',async()=>{
   assert.equal((await g.accept()).reason,'opportunity-sync-lease-lost');
   assert.equal(mutations(g).length,0);
 });
+
+test('a legacy acceptance note gets the proper number without adding another note',async()=>{
+  const g=fixture(),base=g.args.fetchImpl;
+  g.state.quote.quote_number='GS-SA-W000282';
+  g.notes.push({id:'legacy-note',body:'Smoke alarm quote accepted\nQuote reference: calc-example'});
+  g.args.fetchImpl=async(url,init)=>{
+    if(String(url).endsWith('/notes/legacy-note')&&init.method==='PUT'){
+      g.notes[0].body=JSON.parse(init.body).body;return json({});
+    }
+    return base(url,init);
+  };
+  assert.equal((await g.accept()).noteReason,'reference-updated');
+  assert.equal(g.notes.length,1);assert.match(g.notes[0].body,/Quote reference: GS-SA-W000282/);assert.doesNotMatch(g.notes[0].body,/calc-example/);
+});

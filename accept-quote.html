@@ -354,6 +354,7 @@ function escapeHtml(value) {
 function buildQuoteInfo(row, acceptedAt) {
   const el = document.getElementById('quoteInfoBlock');
   const infoRows = [
+    ['Quote Number', row.quote_number || (!String(row.quote_token||'').startsWith('calc-')&&/^\d+$/.test(String(row.id||''))?'GS-SA-P'+String(row.id).padStart(6,'0'):'Goldsure quote')],
     ['Customer',    row.customer_name || '—'],
     ['Property Address', row.customer_address || '—'],
     ['Service',     row.service_type  || '—'],
@@ -525,6 +526,13 @@ async function processAcceptance() {
     }
 
     let row = rows[0];
+    if(String(token).startsWith('calc-')){
+      try{
+        const referenceResponse=await fetch('/api/smoke-alarms/quotes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quote-reference',token})});
+        const reference=await referenceResponse.json();
+        if(referenceResponse.ok&&/^GS-SA-W\d{6,}$/.test(reference.quote_number||''))row.quote_number=reference.quote_number;
+      }catch(error){console.warn('Quote number could not be loaded');}
+    }
 
     // Only the customer-facing acceptance flow stamps accepted_at. An internal
     // tracker status of "accepted" must not tell the customer they accepted it.
@@ -732,4 +740,5 @@ processAcceptance();
 
 </body>
 </html>
+
 

@@ -5,6 +5,8 @@ import { sendBookingFeeReminder } from '../../lib/smoke-booking-reminder.js';
 import { adjustSmokeQuote } from '../../lib/smoke-quote-adjustment.js';
 import { parseAcceptedPropertyAddress, pushStaffSmokeQuoteToDataforce, syncAcceptedSmokeQuoteToDataforce } from '../../lib/dataforce-smoke-quote.js';
 import { createBookingFeeCheckout, isValidQuoteToken } from '../../lib/smoke-stripe.js';
+import {attachSmokeQuoteNumber,smokeQuoteNumber} from '../../lib/smoke-quote-number.js';
+import {servesOnlineBookingAddress} from '../../lib/smoke-service-area.js';
 
 // Customer-facing quote support actions.
 // POST { action: 'record-view', token } atomically records a genuine online open.
@@ -25,6 +27,19 @@ export default async function handler(req, res) {
   if (action === 'accept-customer') return acceptCustomer(req, res);
   if (action === 'create-checkout') return createCheckout(req, res);
   if (action === 'send-booking-reminder') return sendBookingFeeReminder(req, res);
+  if (action === 'quote-reference') {
+    if(!isValidQuoteToken(token))return res.status(400).json({error:'Invalid quote link.'});
+    const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_ANON_KEY;
+    if(!base||!key)return res.status(503).json({error:'Quote service is unavailable.'});
+    try{
+      const lookup=await fetch(`${base}/rest/v1/quote_emails?quote_token=eq.${encodeURIComponent(token)}&select=*&limit=1`,{headers:{apikey:key,Authorization:`Bearer ${key}`}});
+      if(!lookup.ok)throw new Error('Quote lookup failed');
+      const [quote]=await lookup.json();
+      if(!quote)return res.status(404).json({error:'Quote not found.'});
+      const numbered=await attachSmokeQuoteNumber(token,quote);
+      return res.status(200).json({quote_number:smokeQuoteNumber(numbered)});
+    }catch{return res.status(502).json({error:'Quote number could not be loaded.'});}
+  }
   if (action !== 'record-view') return res.status(400).json({ error: 'Unknown action.' });
   if (!token) return res.status(400).json({ error: 'token is required.' });
 
@@ -138,6 +153,13 @@ async function createCheckout(req, res) {
     if (!quote.accepted_at) return res.status(409).json({ error: 'Please accept your quote first.' });
     if (['rejected', 'expired', 'installed'].includes(String(quote.status || '').toLowerCase())) return res.status(409).json({ error: 'Online booking fee payment is unavailable for this quote. Please call (07) 2145 5155.' });
     if (quote.booking_fee_paid_at) return res.status(409).json({ error: 'The booking fee has already been paid.', already_paid: true });
+    if(String(token).startsWith('calc-')&&!servesOnlineBookingAddress(quote.customer_address)){
+      const request=await fetch(`${base}/rest/v1/smoke_calculator_bookings?quote_token=eq.${encodeURIComponent(token)}&select=email_status,sms_status&limit=1`,{headers:{apikey:key,Authorization:`Bearer ${key}`}});
+      if(!request.ok)throw new Error('Booking request lookup failed');
+      const [delivery]=await request.json();
+      // A staff member may still send a payment request after checking an address.
+      if(![delivery?.email_status,delivery?.sms_status].includes('sent'))return res.status(409).json({error:'Please contact Goldsure to confirm service availability before paying.'});
+    }
     const checkout = await createBookingFeeCheckout({ quote, quoteToken: token });
     return res.status(200).json({ success: true, url: checkout.url });
   } catch (error) {
@@ -213,3 +235,4 @@ async function retryAcceptedDataforce(req, res) {
     return res.status(502).json({ error: 'Dataforce could not confirm the job. Please retry; an existing quote job will be reused.' });
   }
 }
+

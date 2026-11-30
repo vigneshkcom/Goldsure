@@ -5,6 +5,7 @@ import { sendResendMail } from '../../lib/resend-mail.js';
 import { SMSGATE_API } from '../../lib/sms-gate.js';
 import { findOrCreateGhlContact } from '../../lib/ghl-contact.js';
 import { syncSentSmokeAlarmStage } from '../../lib/ghl-smoke-alarm-stage.js';
+import {smokeQuoteNumber} from '../../lib/smoke-quote-number.js';
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -148,6 +149,7 @@ export default async function handler(req, res) {
   }
 
   // ── Phone display in email ──
+  const quoteNumber = smokeQuoteNumber(savedQuote);
   const phoneDisplay = customer_phone
     ? `<br><span style="font-size:12px;color:#888888;font-family:Arial,Helvetica,sans-serif;">📞 ${customer_phone}</span>`
     : '';
@@ -172,6 +174,7 @@ export default async function handler(req, res) {
       <tr><td bgcolor="#b08d2e" style="height:2px;font-size:1px;line-height:1px;">&nbsp;</td></tr>
       <tr><td style="padding:24px 30px;background:#ffffff;">
         <p style="margin:0 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:700;color:#000000;">Hi ${customer_name},</p>
+        <p style="margin:6px 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;color:#333333;">Quote number: ${quoteNumber}</p>
         ${(customer_phone || customer_address) ? `<p style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#888888;line-height:1.6;">${customer_phone ? customer_phone : ''}${customer_phone && customer_address ? '<br>' : ''}${customer_address ? customer_address : ''}</p>` : ''}
         <p style="margin:0 0 20px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#444444;line-height:1.6;">Thank you for choosing Goldsure. As discussed, please find your personalised smoke alarm quote below. Our licensed electrician will confirm the exact alarm placement on the day of installation to ensure full compliance with Queensland legislation.</p>
         <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;border:1px solid #e0e0e0;">
@@ -315,7 +318,7 @@ export default async function handler(req, res) {
   // Raptor datasheet attached. Falls back to Resend if Hostinger fails so a
   // provider hiccup can never lose a customer's quote.
   // ════════════════════════════════════════════════════════════
-  const emailSubject = updateToken ? 'Your Updated Smoke Alarm Quote | Goldsure' : 'Your Smoke Alarm Quote | Goldsure';
+  const emailSubject = (updateToken ? 'Your Updated Smoke Alarm Quote ' : 'Your Smoke Alarm Quote ') + quoteNumber + ' | Goldsure';
   // BCC the sending agent (firstname@goldsure.com.au) and vignesh@. Deduped, and
   // the agent is skipped if we can't derive a name.
   const agentFirst = String(agent_name || '').trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -522,6 +525,7 @@ export default async function handler(req, res) {
         } else {
           const noteBody = [
             updateToken ? 'Updated smoke alarm quote sent' : 'Smoke alarm quote sent',
+            `Quote number: ${quoteNumber}`,
             `Quote type: ${service_type || 'Smoke Alarm Quote'}`,
             `Ceiling type: ${isInstall ? (hasConcreteCeiling ? 'Concrete (+$11 inc GST per alarm)' : 'Normal') : 'Not applicable'}`,
             `Quote total (incl. GST): ${quotedGrandTotal}`,
@@ -579,4 +583,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
 

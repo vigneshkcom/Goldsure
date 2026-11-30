@@ -209,7 +209,14 @@ async function fetchQuote(token){
     const ceilingTotal=concreteCeiling?alarmQty*11:0;
     const controllerTotal=Number(q.ctrl_total)||0,feeAmount=Number(q.fee_amount)||0,total=Number(q.grand_total_numeric??q.grand_total)||0;
     const subtotal=alarmTotal+ceilingTotal+controllerTotal+feeAmount,discount=Math.max(0,subtotal-total);
-    document.getElementById('qRef').textContent='QLD-'+String(q.quote_token).replace(/[^a-zA-Z0-9]/g,'').slice(0,6).toUpperCase();
+    let quoteReference=/^GS-SA-[PW]\d{6,}$/.test(q.quote_number||'')?q.quote_number:!String(q.quote_token||'').startsWith('calc-')&&/^\d+$/.test(String(q.id||''))?'GS-SA-P'+String(q.id).padStart(6,'0'):'Goldsure quote';
+    if(String(q.quote_token||'').startsWith('calc-')){
+      try{
+        const refResponse=await fetch('/api/smoke-alarms/quotes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quote-reference',token:q.quote_token})});
+        const ref=await refResponse.json();if(refResponse.ok&&/^GS-SA-W\d{6,}$/.test(ref.quote_number||''))quoteReference=ref.quote_number;
+      }catch(error){console.warn('Quote number could not be loaded');}
+    }
+    document.getElementById('qRef').textContent=quoteReference;
     document.getElementById('qDate').textContent=issued.toLocaleDateString('en-AU',{day:'2-digit',month:'long',year:'numeric'});
     document.getElementById('cName').textContent=q.customer_name||'';document.getElementById('cAddr').textContent=q.customer_address||'';document.getElementById('cPhone').textContent=q.customer_phone||'';document.getElementById('cEmail').textContent=q.customer_email||'';
     document.getElementById('agentName').textContent=q.agent_name||'The Goldsure Team';
@@ -260,3 +267,4 @@ async function fetchQuote(token){
 </script>
 </body>
 </html>
+
