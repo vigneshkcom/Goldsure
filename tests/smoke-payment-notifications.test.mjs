@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { bookingFeeNotice, hasReceivedBookingFee } from '../lib/smoke-booking-notice.js';
 import webhook from '../api/smoke-alarms/stripe-webhook.js';
+import {paymentFixture} from './helpers/smoke-payment-fixture.mjs';
 
 const read = p => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
 const token = '123e4567-e89b-12d3-a456-426614174000';
@@ -66,7 +67,9 @@ test('a confirmed stored payment shows received on the return page', async () =>
   assert.equal(elements.get('feeStepTitle').textContent, 'Booking fee paid - $33.00');
 });
 
-test('Stripe queues staff email, records GHL payment note, and restores Quote Accepted with retries', async t => {
+for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and GHL once across retries: '+quoteToken, async t => {
+  const token=quoteToken;
+  const ledger=paymentFixture(token);
   const sent = [];
   const notes = [];
   let paymentNoteFailures = 1;
@@ -86,8 +89,15 @@ test('Stripe queues staff email, records GHL payment note, and restores Quote Ac
   process.env.HOSTINGER_MAIL_API_TOKEN = 'fixture';
   process.env.GHL_API_KEY = 'ghl-fixture';
   process.env.GHL_LOCATION_ID = 'location-fixture';
+  process.env.DATAFORCE_CLIENT_ID = 'fixture';
+  process.env.DATAFORCE_CLIENT_SECRET = 'fixture';
+  process.env.SMOKE_DATAFORCE_PAYMENT_SYNC_FROM = '2026-11-30T00:00:00Z';
+  process.env.SMOKE_CALCULATOR_BRIDGE_SECRET = 'fixture';
   let paid = false;
   global.fetch = async (url, init = {}) => {
+    if (String(url).includes('/rest/v1/smoke_booking_payments') || String(url).startsWith('https://asap-api.dataforce.com.au/')) return ledger.fetchImpl(url,init);
+    if (String(url).includes('/rest/v1/smoke_calculator_bookings')) return new Response(JSON.stringify([{lead_token:token.replace(/^calc-/,''),dataforce_job_id:37547,ghl_accepted_at:new Date().toISOString()}]));
+    if (String(url).startsWith('https://smokealarms.goldsure.com.au/api/smoke-alarm/booking-status')) return new Response('{}');
     if (String(url).includes('/rest/v1/smoke_acceptance_notifications')) {
       if (init.method === 'POST') queued.push(JSON.parse(init.body));
       return new Response(JSON.stringify(init.method === 'POST' ? [] : [{ quote_token: token, due_at: new Date().toISOString(), payload: {} }]));
@@ -144,6 +154,8 @@ test('Stripe queues staff email, records GHL payment note, and restores Quote Ac
   const complete = await invoke(event);
   assert.equal(complete.code, 200);
   assert.equal(complete.body.ghl_quote_accepted_synced, true);
+  assert.equal(complete.body.dataforce_payment_synced, true);
+  assert.equal(ledger.credits,1);
   assert.equal(opportunityStage, 'quote-accepted');
   assert.equal(stageUpdates, 1);
   assert.ok(queued.some(item => item.quote_token === token + ':paid'), 'Queue a staff payment confirmation');
@@ -155,4 +167,6 @@ test('Stripe queues staff email, records GHL payment note, and restores Quote Ac
   assert.equal((await invoke(event)).code, 200);
   assert.equal(notes.length, 2, 'Stripe retries must not add a second payment note');
   assert.equal(stageUpdates, 1, 'Do not update an opportunity already in Quote Accepted');
+  assert.equal(ledger.credits,1,'Stripe retries must never create a second Dataforce payment');
 });
+

@@ -1,4 +1,5 @@
 import {pushCalculatorStatus} from '../../lib/smoke-calculator-booking.js';
+import {syncSmokeBookingPayment} from '../../lib/smoke-dataforce-payment.js';
 
 import { BOOKING_FEE_CENTS, isValidQuoteToken, verifyStripeSignature } from '../../lib/smoke-stripe.js';
 
@@ -73,6 +74,13 @@ export default async function handler(req, res) {
     catch (error) { console.error('[Calculator Stripe payment]',error.message);return res.status(500).json({error:'Payment recorded; calculator tracker update needs retry.'}); }
   }
 
+  // Both portal quotes and calc- quotes use the same verified payment path.
+  // Keep CRM/email work running during a Dataforce outage; Stripe and the
+  // durable worker retry the ledger sync without creating duplicate credits.
+  let dataforcePayment;
+  try { dataforcePayment = await syncSmokeBookingPayment({quoteToken:token,checkoutSessionId:session.id}); }
+  catch(error){console.error('[Smoke Stripe] Dataforce payment sync failed',error.message);dataforcePayment={synced:false,status:'pending'};}
+
   // The durable worker sends a correction only if the original email was unpaid.
   try {
     await queuePaymentCorrection({ quoteToken: token });
@@ -112,6 +120,9 @@ export default async function handler(req, res) {
     console.error('[Smoke Stripe] GHL paid stage needs retry', paymentStage.reason);
     return res.status(500).json({ error: 'Payment recorded; GHL Quote Accepted stage needs retry.' });
   }
-  return res.status(200).json({ received: true, ghl_payment_note_synced: true, ghl_quote_accepted_synced: true });
+  if(!dataforcePayment.synced)return res.status(500).json({error:'Payment received; Dataforce payment sync needs retry or review.',dataforce_payment_status:dataforcePayment.status});
+  return res.status(200).json({ received: true, ghl_payment_note_synced: true, ghl_quote_accepted_synced: true,
+    dataforce_payment_synced:true,dataforce_job_id:dataforcePayment.jobId,dataforce_transaction_id:dataforcePayment.transactionId });
 }
+
 

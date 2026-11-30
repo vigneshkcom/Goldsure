@@ -21,6 +21,7 @@ function fixture() {
     const parsed = new URL(url), p = parsed.searchParams;
     const body = init.body ? JSON.parse(init.body) : {};
     if (parsed.pathname.endsWith('/quote_emails')) return json([quote]);
+    if (parsed.pathname.endsWith('/smoke_booking_payments')) return json([{status:'synced',job_id:12345}]);
     if (!parsed.pathname.endsWith('/smoke_acceptance_notifications')) throw Error(`Unexpected URL ${url}`);
     if (init.method === 'POST') {
       if (!rows.has(body.quote_token)) rows.set(body.quote_token, { sent_at: null, locked_until: null, delivery: null, ...body });
@@ -67,7 +68,8 @@ test('payment during the waiting period produces one green received email', asyn
   assert.match(mail.subject, /Quote Accepted \| \$33 RECEIVED/);
   assert.match(mail.html, /background:#dcfce7/);
   assert.doesNotMatch(mail.html, /Wait for a second email/);
-  assert.match(mail.html, /Manually record the payment in DataForce/);
+  assert.match(mail.html, /Automatically recorded \$33 received in Dataforce job J12345/);
+  assert.doesNotMatch(mail.html, /Manually record the payment/);
   await state.run(360); assert.equal(state.sends.size, 1);
 });
 
@@ -119,6 +121,14 @@ test('online payment pending never claims a call was requested, including older 
     assert.match(mail.html, /may still complete payment/);
     assert.doesNotMatch(mail.html, /Call requested|BOOKING FEE NOT RECEIVED/);
   }
+});
+
+test('staff email distinguishes confirmed Dataforce receipt from pending or ambiguous recording',()=>{
+ const quote={accepted_at:acceptedAt,booking_fee_paid_at:acceptedAt,booking_fee_amount:33};
+ assert.match(renderAcceptanceEmail(payload,quote,{status:'synced',job_id:37547}).html,/Automatically recorded \$33 received in Dataforce job J37547/);
+ assert.match(renderAcceptanceEmail(payload,quote,{status:'pending'}).html,/will retry automatically/);
+ assert.match(renderAcceptanceEmail(payload,quote,{status:'review'}).html,/Dataforce payment needs review/);
+ assert.doesNotMatch(renderAcceptanceEmail(payload,quote,{status:'review'}).html,/Automatically recorded/);
 });
 
 test('mail accepted followed by a database failure retries with the exact frozen payload', async () => {
@@ -184,3 +194,4 @@ test('old quotes cannot queue a receipt without verified stored payment', async 
   assert.equal(state.rows.size, 0);
   assert.equal(state.sends.size, 0);
 });
+

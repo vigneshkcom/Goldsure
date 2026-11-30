@@ -43,7 +43,7 @@ test('keeps the original acceptance note and adds a separate payment note', asyn
   assert.equal(notes.length, 2);
   assert.equal(notes[0].body, originalAcceptance);
   assert.match(notes[1].body, /^\$33 paid via Stripe\nBooking fee received: \$33.00 AUD/);
-  assert.match(notes[1].body, /Manually record the \$33 payment in DataForce/);
+  assert.match(notes[1].body, /Dataforce payment sync is automatic/);
   assert.equal((await syncSmokeBookingPaymentNote(args)).reason, 'already-noted');
   assert.equal(notes.length, 2);
 });
@@ -55,3 +55,4 @@ test('does not post a note if the contact lookup cannot match the quote customer
   });
   assert.equal(result.reason, 'contact-not-found');
 });
+
