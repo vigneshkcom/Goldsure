@@ -82,15 +82,29 @@ begin
    if p_expected_revision is null or p_expected_revision<>v_existing.quote_revision then
      return jsonb_build_object('ok',false,'code','QUOTE_CHANGED');
    end if;
-   if v_email<>public.smoke_quote_email_key(v_existing.customer_email)
-      or v_phone<>public.smoke_quote_phone_key(v_existing.customer_phone)
-      or p_quote->>'service_type' is distinct from v_existing.service_type
+   if p_quote->>'service_type' is distinct from v_existing.service_type
       or p_quote->>'quote_token'<>p_update_token then
      return jsonb_build_object('ok',false,'code','CUSTOMER_MISMATCH');
+   end if;
+   -- Ignore this quote and check only identifiers being changed. Legacy
+   -- duplicates with unchanged contact details can still be revised.
+   select jsonb_build_object('id',id,'quote_token',quote_token,'customer_name',customer_name)
+     into v_match from public.quote_emails
+     where id<>v_existing.id and (
+       (v_email<>public.smoke_quote_email_key(v_existing.customer_email)
+         and public.smoke_quote_email_key(customer_email)=v_email)
+       or (v_phone<>public.smoke_quote_phone_key(v_existing.customer_phone)
+         and public.smoke_quote_phone_key(customer_phone)=v_phone)
+     )
+     order by sent_at desc nulls last,id desc limit 1;
+   if v_match is not null then
+     return jsonb_build_object('ok',false,'code','CUSTOMER_ALREADY_HAS_QUOTE','duplicate',v_match);
    end if;
    insert into public.smoke_quote_revisions(quote_token,revision,snapshot)
      values(p_update_token,v_existing.quote_revision,to_jsonb(v_existing));
    update public.quote_emails set
+     customer_name=btrim(p_quote->>'customer_name'),customer_email=v_email,
+     customer_phone=btrim(p_quote->>'customer_phone'),customer_address=nullif(btrim(p_quote->>'customer_address'),''),
      alarm_qty=(p_quote->>'alarm_qty')::integer,alarm_total=(p_quote->>'alarm_total')::numeric,
      alarm_unit_price=(p_quote->>'alarm_unit_price')::numeric,ctrl_qty=(p_quote->>'ctrl_qty')::integer,
      ctrl_total=(p_quote->>'ctrl_total')::numeric,fee_label=p_quote->>'fee_label',fee_amount=(p_quote->>'fee_amount')::numeric,

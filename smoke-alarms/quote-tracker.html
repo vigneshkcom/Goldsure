@@ -1149,6 +1149,7 @@ async function doSendReminder(id, sendSms, smsText) {
 </script>
 
 <style>
+.pac-container{z-index:3000!important;}
 .rm-overlay{display:none;position:fixed;inset:0;background:rgba(41,47,76,.5);z-index:2000;align-items:center;justify-content:center;padding:20px;}
 .rm-overlay.open{display:flex;}
 .rm-card{background:#fff;border-radius:8px;max-width:520px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.22);overflow:hidden;font-family:inherit;}
@@ -1240,6 +1241,19 @@ async function confirmReminder(){
       <div class="rm-head"><h3 id="quoteUpdateHeading">Update quote</h3><button type="button" class="rm-close" onclick="closeQuoteUpdate()">×</button></div>
       <div class="rm-body">
         <p class="rm-line" id="quoteUpdateCustomer"></p>
+        <label class="rm-line" style="display:block">Customer name
+          <input class="rm-textarea" id="quoteUpdateName" type="text" autocomplete="name" required>
+        </label>
+        <label class="rm-line" style="display:block">Email
+          <input class="rm-textarea" id="quoteUpdateEmail" type="email" autocomplete="email" required>
+        </label>
+        <label class="rm-line" style="display:block">Phone number
+          <input class="rm-textarea" id="quoteUpdatePhone" type="tel" autocomplete="tel" required>
+        </label>
+        <label class="rm-line" style="display:block">Property address
+          <input class="rm-textarea" id="quoteUpdateAddress" type="text" autocomplete="off" placeholder="Start typing a Queensland address" oninput="onQuoteUpdateAddressInput()">
+        </label>
+        <p class="rm-line" id="quoteUpdateAddressHelp">Choose a changed address from the Google suggestions.</p>
         <p class="rm-line">Update this customer’s existing quote. Their quote link stays the same.</p>
         <label class="rm-line" style="display:block">Smoke alarms
           <input class="rm-textarea" id="quoteUpdateAlarms" type="number" min="1" max="100" step="1" required oninput="previewQuoteUpdate()">
@@ -1263,6 +1277,58 @@ async function confirmReminder(){
 </div>
 <script>
 let updatingQuoteId=null;
+let quoteUpdateAddressOriginal='', quoteUpdateAddressSelected='';
+let quoteUpdateAutocomplete=null, quoteUpdateMapsLoading=false;
+function normaliseQuoteUpdateAddress(value) {
+  return String(value||'').trim().replace(/,\s*Australia$/i,'').replace(/\s+/g,' ');
+}
+function onQuoteUpdateAddressInput() {
+  quoteUpdateAddressSelected='';
+  document.getElementById('quoteUpdateAddressHelp').textContent='Choose a changed address from the Google suggestions.';
+}
+function initQuoteUpdateAddressAutocomplete() {
+  if(quoteUpdateAutocomplete || !window.google?.maps?.places)return;
+  const input=document.getElementById('quoteUpdateAddress');
+  quoteUpdateAutocomplete=new google.maps.places.Autocomplete(input,{
+    componentRestrictions:{country:'au'},fields:['address_components'],types:['address']
+  });
+  quoteUpdateAutocomplete.addListener('place_changed',()=>{
+    const components=quoteUpdateAutocomplete.getPlace()?.address_components||[];
+    const part=(type,short=false)=>{
+      const c=components.find(item=>item.types?.includes(type));
+      return c?String((short?c.short_name:c.long_name)||c.long_name||'').trim():'';
+    };
+    const number=part('street_number'),route=part('route',true),unit=part('subpremise');
+    const suburb=part('locality')||part('postal_town')||part('sublocality_level_1');
+    const postcode=part('postal_code');
+    quoteUpdateAddressSelected='';
+    if(!number||!route||!suburb||part('country',true)!=='AU'||part('administrative_area_level_1',true)!=='QLD'||!/^4\d{3}$/.test(postcode)){
+      document.getElementById('quoteUpdateAddressHelp').textContent='Choose a complete Queensland address, including its street number.';
+      return;
+    }
+    input.value=(unit?unit+'/':'')+number+' '+route+', '+suburb+' QLD '+postcode;
+    quoteUpdateAddressSelected=input.value;
+    document.getElementById('quoteUpdateAddressHelp').textContent='Queensland address selected.';
+  });
+}
+async function loadQuoteUpdateAddressLookup() {
+  if(window.google?.maps?.places){initQuoteUpdateAddressAutocomplete();return;}
+  if(quoteUpdateMapsLoading)return;
+  quoteUpdateMapsLoading=true;
+  const failed=()=>{
+    quoteUpdateMapsLoading=false;
+    document.getElementById('quoteUpdateAddressHelp').textContent='Address lookup is unavailable. Refresh to try again before changing the address.';
+  };
+  try {
+    const response=await fetch('/api/smoke-alarms/google-key');
+    const data=await response.json();
+    if(!response.ok||!data.key)throw new Error('Address lookup unavailable');
+    const script=document.createElement('script');
+    script.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(data.key)+'&libraries=places&callback=initQuoteUpdateAddressAutocomplete';
+    script.async=true;script.onerror=failed;
+    document.head.appendChild(script);
+  }catch(error){failed();}
+}
 function canUpdateQuote(q) {
   return !!q.quote_token && !q.accepted_at && !q.booking_fee_paid_at && q.status!=='installed';
 }
@@ -1274,7 +1340,15 @@ function openQuoteUpdate(id) {
   const q=allQuotes.find(item=>String(item.id)===String(id));
   if(!q || !canUpdateQuote(q)){showToast('This quote cannot be overwritten after customer acceptance or payment.');return;}
   updatingQuoteId=id;
-  document.getElementById('quoteUpdateCustomer').textContent=(q.customer_name||'Customer')+' | '+q.customer_email+' | '+q.customer_phone;
+  document.getElementById('quoteUpdateCustomer').textContent='Edit customer details and quote items below.';
+  document.getElementById('quoteUpdateName').value=q.customer_name||'';
+  document.getElementById('quoteUpdateEmail').value=q.customer_email||'';
+  document.getElementById('quoteUpdatePhone').value=q.customer_phone||'';
+  document.getElementById('quoteUpdateAddress').value=q.customer_address||'';
+  quoteUpdateAddressOriginal=normaliseQuoteUpdateAddress(q.customer_address);
+  quoteUpdateAddressSelected='';
+  document.getElementById('quoteUpdateAddressHelp').textContent='Choose a changed address from the Google suggestions.';
+  loadQuoteUpdateAddressLookup();
   const install=q.service_type==='Installation Quote';
   const unit=Number(q.alarm_unit_price)>98.005?109:98;
   const base=install?Number(q.alarm_qty)*unit+Number(q.ctrl_qty||0)*49+33:131;
@@ -1318,6 +1392,16 @@ async function sendUpdatedQuote(event) {
   if((install&&(!Number.isInteger(qty)||qty<1||qty>100))||!Number.isInteger(ctrl)||ctrl<0||ctrl>100||!Number.isFinite(discount)||discount<0||discount>base){
     document.getElementById('quoteUpdateError').textContent='Check the quantities and discount.';return;
   }
+  const name=document.getElementById('quoteUpdateName').value.trim();
+  const email=document.getElementById('quoteUpdateEmail').value.trim();
+  const phone=document.getElementById('quoteUpdatePhone').value.trim();
+  const address=normaliseQuoteUpdateAddress(document.getElementById('quoteUpdateAddress').value);
+  if(!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||phone.replace(/\D/g,'').length<8){
+    document.getElementById('quoteUpdateError').textContent='Enter a customer name, valid email and phone number.';return;
+  }
+  if(address && address!==quoteUpdateAddressOriginal && address!==quoteUpdateAddressSelected){
+    document.getElementById('quoteUpdateError').textContent='Choose the changed address from the Google suggestions.';return;
+  }
   const button=document.getElementById('quoteUpdateSend');
   button.disabled=true;button.textContent='Sending updated quote…';
   try {
@@ -1325,8 +1409,8 @@ async function sendUpdatedQuote(event) {
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
         update_quote_token:q.quote_token,expected_revision:q.quote_revision||1,
-        customer_name:q.customer_name,to_email:q.customer_email,customer_phone:q.customer_phone,
-        customer_address:q.customer_address,customer_type:q.customer_type,agent_name:window.GoldsureQuoteSession?.get()||q.agent_name,
+        customer_name:name,to_email:email,customer_phone:phone,
+        customer_address:address,customer_type:q.customer_type,agent_name:window.GoldsureQuoteSession?.get()||q.agent_name,
         service_type:q.service_type,ceiling_type:ceiling,alarm_qty:qty,ctrl_qty:ctrl,
         fee_label:install?'Electrician Booking Fee':'Smoke Alarm Inspection Service',fee_amount:install?'$33.00':'$131.00',
         offer_applied:discount>0,offer_discount:discount,offer_code:discount>0?'Discount':null,

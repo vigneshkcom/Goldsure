@@ -52,7 +52,7 @@ test('new quote is saved before its first customer email and never inserted afte
   assert.equal(calls.some(c=>c.url.endsWith('/quote_emails')&&c.init.method==='POST'),false);
  });
 });
-test('an update uses the stored recipient and the same quote token',async()=>{
+test('an update saves edited contact details and sends to the edited recipient using the same quote token',async()=>{
  const sent=[];let claim;
  const stored={...body(),customer_email:'stored@example.com',customer_name:'Stored Customer',customer_address:'12 Example Street, Brisbane QLD 4000',customer_phone:'0412345678',quote_revision:4};
  await run(async(url,init={})=>{
@@ -66,14 +66,17 @@ test('an update uses the stored recipient and the same quote token',async()=>{
   if(init.method==='PATCH')return new Response(null,{status:204});
   throw Error('Unexpected request '+url);
  },async()=>{
-  const res=response();await handler({method:'POST',body:{...body(),update_quote_token:token,expected_revision:4,to_email:'wrong@example.com',alarm_qty:5}},res);
+  const res=response();await handler({method:'POST',body:{...body(),update_quote_token:token,expected_revision:4,to_email:'corrected@example.com',customer_name:'Corrected Customer',customer_phone:'0499887766',customer_address:'16 Moogerah Blvd, Redbank Plains QLD 4301',alarm_qty:5}},res);
   assert.equal(res.statusCode,200);
   assert.equal(claim.p_update_token,token);assert.equal(claim.p_expected_revision,4);
-  assert.equal(claim.p_quote.customer_email,'stored@example.com');
+  assert.equal(claim.p_quote.customer_email,'corrected@example.com');
+  assert.equal(claim.p_quote.customer_name,'Corrected Customer');
+  assert.equal(claim.p_quote.customer_phone,'0499887766');
+  assert.equal(claim.p_quote.customer_address,'16 Moogerah Blvd, Redbank Plains QLD 4301');
   assert.equal(claim.p_quote.quote_token,token);
-  const customerMail=sent.find(m=>m.to?.includes('stored@example.com'));
+  const customerMail=sent.find(m=>m.to?.includes('corrected@example.com'));
   assert.ok(customerMail);assert.match(customerMail.subject,/Updated/);
-  assert.equal(sent.some(m=>m.to?.includes('wrong@example.com')),false);
+  assert.equal(sent.some(m=>m.to?.includes('stored@example.com')),false);
  });
 });
 for(const code of ['QUOTE_CHANGED','QUOTE_LOCKED']){
@@ -97,4 +100,61 @@ test('builder and tracker scripts compile with duplicate blocking and revisions'
    assert.doesNotThrow(()=>new Function(script[1]),file);
   }
  }
+});
+
+test('a changed contact colliding with another quote blocks every delivery',async()=>{
+ const calls=[];
+ await run(async(url,init={})=>{
+  calls.push(url);
+  if(url.includes('/quote_emails?'))return json([{...body(),customer_email:'test@example.com'}]);
+  if(url.includes('/rpc/'))return json({ok:false,code:'CUSTOMER_ALREADY_HAS_QUOTE',duplicate:{quote_token:'other-quote'}});
+  throw Error('Unexpected delivery '+url);
+ },async()=>{
+  const res=response();await handler({method:'POST',body:{...body(),update_quote_token:token,expected_revision:1,to_email:'existing@example.com',customer_phone:'0499887766'}},res);
+  assert.equal(res.statusCode,409);assert.equal(res.body.code,'CUSTOMER_ALREADY_HAS_QUOTE');
+  assert.match(res.body.tracker_url,/other-quote$/);assert.equal(calls.length,2);
+ });
+});
+for(const address of ['16 Example Street, Sydney NSW 2000','Moogerah Blvd, Redbank Plains QLD 4301']){
+ test('rejects changed incomplete or non-QLD address '+address,async()=>{
+  let calls=0;
+  await run(async()=>{calls++;return json([{...body(),customer_email:'test@example.com'}]);},async()=>{
+   const res=response();await handler({method:'POST',body:{...body(),update_quote_token:token,expected_revision:1,customer_address:address}},res);
+   assert.equal(res.statusCode,400);assert.equal(calls,1);
+  });
+ });
+}
+test('cached tracker clients can omit customer fields and retain stored details',async()=>{
+ let claim;
+ await run(async(url,init={})=>{
+  if(url.includes('/quote_emails?'))return json([{...body(),customer_email:'stored@example.com'}]);
+  if(url.includes('/rpc/')){claim=JSON.parse(init.body);return json({ok:false,code:'QUOTE_CHANGED'});}
+  throw Error('Unexpected request '+url);
+ },async()=>{
+  const data=body();delete data.customer_name;delete data.customer_phone;delete data.to_email;
+  await handler({method:'POST',body:{...data,update_quote_token:token,expected_revision:1}},response());
+  assert.equal(claim.p_quote.customer_email,'stored@example.com');
+  assert.equal(claim.p_quote.customer_name,'Test Customer');
+  assert.equal(claim.p_quote.customer_phone,'0412345678');
+ });
+});
+
+test('an updated quote SMS goes to the edited phone number',async()=>{
+ let sms;
+ await run(async(url,init={})=>{
+  if(url.includes('/quote_emails?')&&init.method!=='PATCH')return json([{...body(),customer_email:'old@example.com'}]);
+  if(url.includes('/rpc/')){const quote=JSON.parse(init.body).p_quote;return json({ok:true,quote:{...quote,quote_revision:2}});}
+  if(url.endsWith('.pdf'))return json({},404);
+  if(url.includes('api.mail.hostinger.com'))return json({});
+  if(url.includes('sms_messages?'))return json([]);
+  if(url.endsWith('/messages')){sms=JSON.parse(init.body);return json({id:'message-test'});}
+  if(url.endsWith('/sms_messages'))return new Response(null,{status:201});
+  if(init.method==='PATCH')return new Response(null,{status:204});
+  throw Error('Unexpected request '+url);
+ },async()=>{
+  process.env.SMSGATE_USERNAME='user';process.env.SMSGATE_PASSWORD='password';
+  const res=response();await handler({method:'POST',body:{...body(),update_quote_token:token,expected_revision:1,to_email:'edited@example.com',customer_phone:'0499887766',send_sms:true}},res);
+  assert.equal(res.statusCode,200);assert.equal(res.body.sms_sent,true);
+  assert.deepEqual(sms.phoneNumbers,['+61499887766']);
+ });
 });

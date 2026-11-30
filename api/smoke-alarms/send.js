@@ -1,3 +1,4 @@
+import { parseAcceptedPropertyAddress } from '../../lib/dataforce-smoke-quote.js';
 import { reserveSmokeStaffQuote, quoteClaimError, markSmokeQuoteDelivery, loadSmokeQuoteForUpdate, quoteTrackerUrl } from '../../lib/smoke-quote-guard.js';
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
 import { sendResendMail } from '../../lib/resend-mail.js';
@@ -15,12 +16,23 @@ export default async function handler(req, res) {
     try {
       const saved = await loadSmokeQuoteForUpdate(updateToken);
       if (!saved) return res.status(404).json({ error: 'Quote not found.' });
-      // Revisions retain the stored customer and destination. A new recipient
-      // cannot bypass the duplicate guard by pretending to be an update.
+      // Cached clients may omit these fields; explicit edits are validated and
+      // atomically checked for collisions before saving or delivering anything.
       req.body = { ...req.body, quote_token: updateToken,
-        customer_name: saved.customer_name, customer_phone: saved.customer_phone,
-        customer_address: saved.customer_address, customer_type: saved.customer_type,
-        to_email: saved.customer_email, service_type: saved.service_type };
+        customer_name: String(req.body.customer_name ?? saved.customer_name ?? '').trim(),
+        customer_phone: String(req.body.customer_phone ?? saved.customer_phone ?? '').trim(),
+        customer_address: String(req.body.customer_address ?? saved.customer_address ?? '').trim(),
+        customer_type: saved.customer_type,
+        to_email: String(req.body.to_email ?? saved.customer_email ?? '').trim().toLowerCase(),
+        service_type: saved.service_type };
+      const cleanAddress = value => String(value || '').trim().replace(/,\s*Australia$/i, '').replace(/\s+/g, ' ');
+      if (req.body.customer_address && cleanAddress(req.body.customer_address) !== cleanAddress(saved.customer_address)) {
+        const address = parseAcceptedPropertyAddress(req.body.customer_address);
+        if (!address || !/^4\d{3}$/.test(address.postcode) || !/\d/.test(address.street)) {
+          return res.status(400).json({ error: 'Choose a complete Queensland property address, including the street number, from Google suggestions.' });
+        }
+        req.body.customer_address = address.formatted;
+      }
     } catch (error) { return res.status(503).json({ error: error.message }); }
   }
 
