@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {smokeQuoteNumber,attachSmokeQuoteNumber} from '../lib/smoke-quote-number.js';
-import {servesOnlineBookingAddress} from '../lib/smoke-service-area.js';
+import {servesOnlineBookingAddress,ONLINE_BOOKING_SUBURBS} from '../lib/smoke-service-area.js';
 import {verifyBridge} from '../lib/smoke-booking-actions.js';
 
 test('portal numbers use the permanent numeric record ID, including after revision',()=>{
@@ -28,9 +28,13 @@ test('website number is read through the signed integration without a database w
 test('a missing/malformed website number is held for retry instead of displaying a random token',async()=>{
   await assert.rejects(()=>attachSmokeQuoteNumber('calc-secret-token',{}, {env:{SMOKE_CALCULATOR_BRIDGE_SECRET:'fixture'},fetchImpl:async()=>new Response('{}')}),/unavailable/);
 });
-for(const address of ['3/17 Park Esplanade, Coomera QLD 4209','3/17 Park Esplanade, COOMERA QLD 4209, Australia','17 Park Esplanade, Coomera Queensland 4209']){
+for(const address of ['3/17 Park Esplanade, Coomera QLD 4209','3/17 Park Esplanade, COOMERA QLD 4209, Australia','17 Park Esplanade, Coomera Queensland 4209','17 Park Esplanade, Upper Coomera QLD 4209','17 Park Esplanade, Pimpama QLD 4209']){
   test('confirmed service address: '+address,()=>assert.equal(servesOnlineBookingAddress(address),true));
 }
-for(const address of ['17 Park Esplanade, Upper Coomera QLD 4209','17 Park Esplanade, Pimpama QLD 4209','17 Park Esplanade, Coomera QLD 4210','17 Park Esplanade, Coomera NSW 4209','Coomera','']){
+for(const address of ['17 Park Esplanade, Toowoomba QLD 4350','17 Park Esplanade, Lowood QLD 4311','17 Park Esplanade, Coomera QLD 4210','17 Park Esplanade, Coomera NSW 4209','Coomera','']){
   test('requires service confirmation: '+address,()=>assert.equal(servesOnlineBookingAddress(address),false));
 }
+test('all 270 confirmed suburb/postcode pairs enable online booking',()=>{
+  assert.equal(ONLINE_BOOKING_SUBURBS.length,270);
+  for(const row of ONLINE_BOOKING_SUBURBS)assert.equal(servesOnlineBookingAddress('1 Example Street, '+row.suburb+' QLD '+row.postcode),true,row.suburb);
+});

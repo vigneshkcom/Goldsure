@@ -32,7 +32,7 @@ test('confirmed Coomera quote opens Stripe only on an explicit pay request and r
 });
 test('unconfirmed calculator suburb cannot create Checkout through the signed bridge',async()=>{
  const s=fixture();
- await assert.rejects(()=>acceptCalculatorQuote(lead,{...s.options,requestCheckout:true}),/confirm service availability/);
+ await assert.rejects(()=>acceptCalculatorQuote({...lead,property_address:'12 Example Street, Toowoomba QLD 4350'},{...s.options,requestCheckout:true}),/confirm service availability/);
  assert.equal(s.quote,null);assert.equal(s.jobs,0);
 });
 

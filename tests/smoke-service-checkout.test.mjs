@@ -4,8 +4,8 @@ import handler from '../api/smoke-alarms/quotes.js';
 
 for(const scenario of [
  {address:'3/17 Park Esplanade, Coomera QLD 4209',status:'pending',expected:200},
- {address:'12 Example Street, Brisbane QLD 4000',status:'pending',expected:409},
- {address:'12 Example Street, Brisbane QLD 4000',status:'sent',expected:200},
+ {address:'12 Example Street, Toowoomba QLD 4350',status:'pending',expected:409},
+ {address:'12 Example Street, Toowoomba QLD 4350',status:'sent',expected:200},
 ])test('calculator checkout verifies confirmed coverage or a sent staff payment request: '+JSON.stringify(scenario),async t=>{
  const before={...process.env},original=global.fetch;let stripe=0;
  Object.assign(process.env,{SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture',STRIPE_SECRET_KEY:'sk_test_fixture'});
