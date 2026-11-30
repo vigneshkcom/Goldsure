@@ -1,3 +1,4 @@
+import { reserveSmokeStaffQuote, quoteClaimError, markSmokeQuoteDelivery, loadSmokeQuoteForUpdate, quoteTrackerUrl } from '../../lib/smoke-quote-guard.js';
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
 import { sendResendMail } from '../../lib/resend-mail.js';
 import { SMSGATE_API } from '../../lib/sms-gate.js';
@@ -6,6 +7,21 @@ import { ensureOpportunityInStage } from '../../lib/ghl-opportunity.js';
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  req.body = req.body || {};
+  const updateToken = req.body.update_quote_token || null;
+  if (updateToken) {
+    try {
+      const saved = await loadSmokeQuoteForUpdate(updateToken);
+      if (!saved) return res.status(404).json({ error: 'Quote not found.' });
+      // Revisions retain the stored customer and destination. A new recipient
+      // cannot bypass the duplicate guard by pretending to be an update.
+      req.body = { ...req.body, quote_token: updateToken,
+        customer_name: saved.customer_name, customer_phone: saved.customer_phone,
+        customer_address: saved.customer_address, customer_type: saved.customer_type,
+        to_email: saved.customer_email, service_type: saved.service_type };
+    } catch (error) { return res.status(503).json({ error: error.message }); }
   }
 
   const {
@@ -34,7 +50,7 @@ export default async function handler(req, res) {
     payment_note,
   } = req.body;
 
-  if (!customer_name || !to_email || !to_email.includes('@')) {
+  if (!customer_name || !to_email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to_email) || String(customer_phone||'').replace(/\D/g,'').length < 8) {
     return res.status(400).json({ error: 'Missing or invalid required fields.' });
   }
 
@@ -98,6 +114,26 @@ export default async function handler(req, res) {
   const token     = quote_token || crypto.randomUUID();
   const acceptUrl = `${baseUrl}/accept-quote.html?token=${token}`;
   const quoteUrl  = `${baseUrl}/smoke-alarms/quote.html?token=${encodeURIComponent(token)}`;
+
+
+  let savedQuote;
+  try {
+    const claimed = await reserveSmokeStaffQuote({
+      quote_token: token, customer_name, customer_email: to_email, customer_phone,
+      customer_address: customer_address || null, customer_type: normalizedCustomerType,
+      agent_name: agent_name || null, service_type, alarm_qty: alarmQtyNumeric,
+      alarm_total: isInstall ? alarmBaseNumeric + ceilingTotalNumeric : null,
+      alarm_unit_price: hasConcreteCeiling ? 109 : 98, ctrl_qty: controllerQtyNumeric,
+      ctrl_total: controllerTotalNumeric, fee_label, fee_amount: isInstall ? 33 : 131,
+      grand_total: String(finalTotalNumeric), grand_total_numeric: finalTotalNumeric,
+    }, { updateToken, expectedRevision: req.body.expected_revision ?? null });
+    if (!claimed.ok) return res.status(409).json(quoteClaimError(claimed));
+    savedQuote = claimed.quote;
+    if (!savedQuote?.quote_token) throw new Error('The quote was not saved.');
+  } catch (error) {
+    console.error('[Smoke quote] Save/check failed', error.message);
+    return res.status(503).json({ error: error.message });
+  }
 
   // ── Phone display in email ──
   const phoneDisplay = customer_phone
@@ -267,7 +303,7 @@ export default async function handler(req, res) {
   // Raptor datasheet attached. Falls back to Resend if Hostinger fails so a
   // provider hiccup can never lose a customer's quote.
   // ════════════════════════════════════════════════════════════
-  const emailSubject = 'Your Smoke Alarm Quote – Goldsure';
+  const emailSubject = updateToken ? 'Your Updated Smoke Alarm Quote | Goldsure' : 'Your Smoke Alarm Quote | Goldsure';
   // BCC the sending agent (firstname@goldsure.com.au) and vignesh@. Deduped, and
   // the agent is skipped if we can't derive a name.
   const agentFirst = String(agent_name || '').trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -327,7 +363,8 @@ export default async function handler(req, res) {
       emailSuccess = true;
     } catch (err) {
       console.error('[Resend] Send failed:', err.message);
-      return res.status(500).json({ error: 'Failed to send email.', detail: err.message });
+      await markSmokeQuoteDelivery(token, savedQuote.quote_revision, 'failed').catch(() => {});
+      return res.status(502).json({ error: 'The quote was saved but email delivery failed. Open Quote Tracker to retry the existing quote.', tracker_url: quoteTrackerUrl(token) });
     }
   }
 
@@ -472,7 +509,7 @@ export default async function handler(req, res) {
           console.log('[QuoteNote] no GHL contact found for', to_email, customer_phone);
         } else {
           const noteBody = [
-            'Smoke alarm quote sent',
+            updateToken ? 'Updated smoke alarm quote sent' : 'Smoke alarm quote sent',
             `Quote type: ${service_type || 'Smoke Alarm Quote'}`,
             `Ceiling type: ${isInstall ? (hasConcreteCeiling ? 'Concrete (+$11 inc GST per alarm)' : 'Normal') : 'Not applicable'}`,
             `Quote total (incl. GST): ${quotedGrandTotal}`,
@@ -521,92 +558,12 @@ export default async function handler(req, res) {
     }
   }
 
-  // ════════════════════════════════════════════════════════════
-  // LOG TO SUPABASE — non-blocking, email already sent above
-  //
-  // FIX: previously the fetch response was never read or checked.
-  // fetch() only throws on network failure — it does NOT throw on
-  // HTTP 4xx/5xx. The silent failure was swallowed by the catch
-  // because there was nothing to catch. Now we:
-  //   1. Await and store the response
-  //   2. Read the response body with .text() regardless of status
-  //   3. Check response.ok and log the full error body if it failed
-  //   4. Log a success confirmation when the row is inserted
-  // This ensures every failure appears in Vercel function logs.
-  // ════════════════════════════════════════════════════════════
   if (emailSuccess) {
-    try {
-      const grandNumeric = finalTotalNumeric;
-
-      console.log('[Supabase] Attempting insert for quote_token:', token);
-      console.log('[Supabase] Using URL:', process.env.SUPABASE_URL ? process.env.SUPABASE_URL.slice(0, 40) + '…' : 'MISSING');
-      console.log('[Supabase] Anon key present:', !!process.env.SUPABASE_ANON_KEY);
-
-      const supabaseRes = await fetch(
-        `${process.env.SUPABASE_URL}/rest/v1/quote_emails`,
-        {
-          method: 'POST',
-          headers: {
-            'apikey':        process.env.SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${process.env.SUPABASE_ANON_KEY}`,
-            'Content-Type':  'application/json',
-            // return=representation tells Supabase to return the inserted
-            // row so we can confirm exactly what was written
-            'Prefer':        'return=representation',
-          },
-          body: JSON.stringify({
-            quote_token:         token,
-            customer_name:       customer_name    || null,
-            customer_email:      to_email         || null,
-            customer_phone:      customer_phone   || null,
-            customer_address:    customer_address || null,
-            customer_type:       normalizedCustomerType,
-            agent_name:          agent_name       || null,
-            service_type:        service_type     || null,
-            alarm_qty:           alarmQtyNumeric,
-            alarm_total:         isInstall ? alarmBaseNumeric + ceilingTotalNumeric : null,
-            alarm_unit_price:    hasConcreteCeiling ? 109 : 98,
-            ctrl_qty:            controllerQtyNumeric,
-            ctrl_total:          controllerTotalNumeric || null,
-            fee_label:           fee_label        || null,
-            fee_amount:          parseFloat((fee_amount  || '0').replace(/[^0-9.]/g, '')) || null,
-            grand_total:         finalTotalNumeric,
-            grand_total_numeric: grandNumeric,
-            status:              'sent',
-            accepted:            false,
-            sent_at:             new Date().toISOString(),
-          }),
-        }
-      );
-
-      // ALWAYS read the response body — required to free the connection
-      // and to get the actual error message from Supabase on failure
-      const supaBody = await supabaseRes.text();
-
-      if (!supabaseRes.ok) {
-        // Log HTTP status + full Supabase error payload to Vercel logs
-        console.error(
-          `[Supabase] INSERT FAILED — HTTP ${supabaseRes.status} ${supabaseRes.statusText}`
-        );
-        console.error('[Supabase] Error body:', supaBody);
-      } else {
-        // Confirm the row was written — log the returned id for traceability
-        let insertedId = '(unknown)';
-        try {
-          const parsed = JSON.parse(supaBody);
-          if (Array.isArray(parsed) && parsed[0]) insertedId = parsed[0].id;
-        } catch (_) { /* body may be empty on some Prefer modes */ }
-        console.log(
-          `[Supabase] INSERT OK — HTTP ${supabaseRes.status} — row id: ${insertedId} — token: ${token}`
-        );
-      }
-    } catch (supaErr) {
-      // Only reaches here on network-level failure (DNS, timeout, etc.)
-      console.error('[Supabase] Network error during insert (non-fatal):', supaErr);
-    }
-
+    await markSmokeQuoteDelivery(token, savedQuote.quote_revision, 'sent').catch(() => {});
     return res.status(200).json({
       success: true,
+      quote: {...savedQuote, quote_delivery_status:'sent'},
+      updated: Boolean(updateToken),
       sms_sent: smsSent,
       offer_applied: offerApplied,
       grand_total: quotedGrandTotal,

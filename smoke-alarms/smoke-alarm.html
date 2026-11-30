@@ -1107,6 +1107,7 @@ function doLogout() {
       </label>
     </div>
 
+    <div id="quoteDuplicateBlock" role="alert" style="display:none;padding:12px;border:1px solid #e2445c;background:#fdecef;color:#8f1626;border-radius:6px;line-height:1.6"></div>
     <div class="modal-actions">
       <button onclick="closeEmailModal()">Cancel</button>
       <button class="gold" id="sendEmailBtn" onclick="sendQuoteEmail()" disabled>Send Email</button>
@@ -1130,6 +1131,7 @@ let mapsLoaded = false;
 let dataforcePushBusy=false;
 let quoteEmailSent=false;
 let quoteEmailBusy=false;
+let duplicateCustomer=false, duplicateCheckBusy=false, duplicateCheckVersion=0, duplicateCheckTimer=null;
 let pushedQuoteDetails=null;
 let currentQuoteToken = null;     // ← unique token per quote send
 let selectedGhlContactId = '';
@@ -1598,7 +1600,7 @@ function validateEmailModal() {
   if (custTypeHint) custTypeHint.style.display = hasCustType ? 'none' : 'block';
   const ceilingHint = document.getElementById('ceilingTypeHint');
   if (ceilingHint) ceilingHint.style.display = hasCeilingType ? 'none' : 'block';
-  if (btn) btn.disabled = quoteEmailSent || quoteEmailBusy || dataforcePushBusy || !(hasPhone && hasCustType && hasCeilingType);
+  if (btn) btn.disabled = duplicateCustomer || duplicateCheckBusy || quoteEmailSent || quoteEmailBusy || dataforcePushBusy || !(hasPhone && hasCustType && hasCeilingType);
   validateDataforcePush();
 }
 
@@ -1798,6 +1800,7 @@ function openEmailModal() {
   updateEmailQuotePreview();
   validateEmailModal();
   document.getElementById('emailModal').classList.add('open');
+  checkDuplicateQuoteCustomer();
 }
 function closeEmailModal() { document.getElementById('emailModal').classList.remove('open'); }
 
@@ -1805,6 +1808,7 @@ function closeEmailModal() { document.getElementById('emailModal').classList.rem
 // SEND EMAIL
 // ════════════════════════════════════════════════════════════
 async function sendQuoteEmail() {
+  if (!await checkDuplicateQuoteCustomer()) return;
   const custName    = document.getElementById('emailCustomerName').value.trim();
   const custPhone   = document.getElementById('emailCustomerPhone').value.trim();
   const custEmail   = document.getElementById('emailCustomerEmail').value.trim();
@@ -1889,7 +1893,8 @@ async function sendQuoteEmail() {
     if (!res.ok) {
       const err = await res.json();
       console.error('API error:', err);
-      showToast('Send failed — check console for details.');
+      if (err.tracker_url) showDuplicateQuoteBlock(err);
+      showToast(err.error || 'Quote could not be sent.');
     } else {
       const data = await res.json().catch(() => ({}));
       showToast(data.sms_sent
@@ -1907,13 +1912,67 @@ async function sendQuoteEmail() {
   }
 }
 
+function showDuplicateQuoteBlock(data) {
+  const box=document.getElementById('quoteDuplicateBlock');
+  box.replaceChildren();
+  const message=document.createElement('div');
+  message.textContent=data.error || 'This customer already has a quote. Open Quote Tracker to update and send the existing quote.';
+  box.appendChild(message);
+  const link=document.createElement('a');
+  link.href=data.tracker_url?.startsWith('/smoke-alarms/quote-tracker.html') ? data.tracker_url : '/smoke-alarms/quote-tracker.html';
+  link.textContent='Open Quote Tracker';
+  link.style.fontWeight='700';
+  box.appendChild(link);
+  box.style.display='block';
+}
+async function checkDuplicateQuoteCustomer({forDataforce=false}={}) {
+  const version=++duplicateCheckVersion;
+  const email=document.getElementById('emailCustomerEmail').value.trim();
+  const phone=document.getElementById('emailCustomerPhone').value.trim();
+  duplicateCheckBusy=true;
+  duplicateCustomer=false;
+  document.getElementById('quoteDuplicateBlock').style.display='none';
+  validateEmailModal();
+  try {
+    if (!email && !phone) return false;
+    const response=await fetch('/api/smoke-alarms/quotes',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'check-customer-quote',email,phone})
+    });
+    const data=await response.json();
+    if(version!==duplicateCheckVersion)return false;
+    if(!response.ok)throw new Error(data.error || 'Could not check for an existing quote. Please try again.');
+    duplicateCustomer=data.duplicate===true && !(forDataforce && quoteEmailSent && data.quote_token===currentQuoteToken);
+    if(duplicateCustomer)showDuplicateQuoteBlock(data);
+    return !duplicateCustomer;
+  } catch(error) {
+    if(version===duplicateCheckVersion){
+      duplicateCustomer=true;
+      showDuplicateQuoteBlock({error:error.message});
+    }
+    return false;
+  } finally {
+    if(version===duplicateCheckVersion){duplicateCheckBusy=false;validateEmailModal();}
+  }
+}
+function scheduleDuplicateQuoteCheck() {
+  duplicateCheckBusy=true;
+  duplicateCheckVersion++;
+  validateEmailModal();
+  clearTimeout(duplicateCheckTimer);
+  duplicateCheckTimer=setTimeout(checkDuplicateQuoteCustomer,300);
+}
+['emailCustomerEmail','emailCustomerPhone'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',scheduleDuplicateQuoteCheck);
+});
+
 function hasFullDataforceAddress(){
   const value=document.getElementById('emailCustomerAddress').value.trim().replace(/,\s*Australia$/i,'');
   return /^(.+),\s*([^,]+?)\s+(QLD|Queensland)\s+(4\d{3})$/i.test(value) && /\d/.test(value.split(',')[0]) && value.split(',')[0].trim().length>5;
 }
 function validateDataforcePush(){
   const button=document.getElementById('pushDataforceBtn');if(!button)return;
-  button.disabled=quoteEmailBusy || dataforcePushBusy || !!pushedQuoteDetails || serviceMode!=='install' || !getCeilingType() || !hasFullDataforceAddress() ||
+  button.disabled=duplicateCustomer || duplicateCheckBusy || quoteEmailBusy || dataforcePushBusy || !!pushedQuoteDetails || serviceMode!=='install' || !getCeilingType() || !hasFullDataforceAddress() ||
     !document.getElementById('emailCustomerName').value.trim() || document.getElementById('emailCustomerPhone').value.replace(/\D/g,'').length<8 ||
     !document.querySelector('input[name="custType"]:checked');
 }
@@ -1930,6 +1989,7 @@ function getDataforcePushDetails(){
     offer_discount:getEmailQuoteTotals().discount};
 }
 async function pushQuoteToDataforce(){
+  if (!await checkDuplicateQuoteCustomer({forDataforce:true})) return;
   validateDataforcePush();const button=document.getElementById('pushDataforceBtn');if(button.disabled)return;
   const details=getDataforcePushDetails();dataforcePushBusy=true;validateEmailModal();button.innerText='Pushing…';
   const status=document.getElementById('pushDataforceStatus');status.textContent='Creating or finding the Dataforce job…';

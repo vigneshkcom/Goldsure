@@ -1,3 +1,4 @@
+import { findExistingSmokeQuote, duplicateQuoteMessage, quoteTrackerUrl } from '../../lib/smoke-quote-guard.js';
 import acceptHandler from './accept.js';
 import { syncAcceptedSmokeAlarmStage } from '../../lib/ghl-smoke-alarm-stage.js';
 import { sendBookingFeeReminder } from '../../lib/smoke-booking-reminder.js';
@@ -12,6 +13,13 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
 
   const { action, token } = req.body || {};
+  if (action === 'check-customer-quote') {
+    try {
+      const existing = await findExistingSmokeQuote(req.body.email, req.body.phone);
+      return res.status(200).json({ duplicate: Boolean(existing), quote_token: existing?.quote_token || null, error: existing ? duplicateQuoteMessage : null,
+        tracker_url: existing ? quoteTrackerUrl(existing.quote_token) : null });
+    } catch (error) { return res.status(503).json({ error: error.message }); }
+  }
   if (action === 'retry-dataforce') return retryAcceptedDataforce(req, res);
   if (action === 'staff-push-dataforce') return pushStaffQuote(req, res);
   if (action === 'accept-customer') return acceptCustomer(req, res);
@@ -65,6 +73,9 @@ async function acceptCustomer(req, res) {
     if (!lookup.ok) throw new Error('Quote lookup failed');
     const [original] = await lookup.json();
     if (!original) return res.status(404).json({ error: 'Quote not found.' });
+    if (req.body.expected_revision != null && Number(req.body.expected_revision) !== Number(original.quote_revision || 1)) {
+      return res.status(409).json({ error: 'This quote has been updated. Refresh to review the latest quote before accepting.' });
+    }
     if (original.accepted_at) return res.status(200).json({ success: true, already_accepted: true, quote: original });
     const issued = Date.parse(original.sent_at || original.created_at);
     if (['expired', 'rejected'].includes(String(original.status).toLowerCase()) || !Number.isFinite(issued) || Date.now() >= issued + 21 * 86400000) {
@@ -75,7 +86,7 @@ async function acceptCustomer(req, res) {
     catch (error) { return res.status(400).json({ error: error.message }); }
     const acceptedAt = new Date().toISOString();
     // Compare the fetched snapshot to prevent two tabs from changing accepted prices.
-    const guard = `&accepted_at=is.null&alarm_qty=eq.${encodeURIComponent(original.alarm_qty)}&grand_total=eq.${encodeURIComponent(original.grand_total)}&status=eq.${encodeURIComponent(original.status)}`;
+    const guard = `&quote_revision=eq.${original.quote_revision || 1}&accepted_at=is.null&alarm_qty=eq.${encodeURIComponent(original.alarm_qty)}&grand_total=eq.${encodeURIComponent(original.grand_total)}&status=eq.${encodeURIComponent(original.status)}`;
     const saved = await fetch(url + guard, {
       method: 'PATCH', headers: { ...headers, Prefer: 'return=representation' },
       body: JSON.stringify({ ...prices, customer_address: address.formatted, accepted: true, status: 'accepted', accepted_at: acceptedAt }),
@@ -161,6 +172,10 @@ async function pushStaffQuote(req, res) {
     const lookup=await fetch(`${base}/rest/v1/quote_emails?quote_token=eq.${encodeURIComponent(body.token)}&select=*&limit=1`,{headers:{apikey:key,Authorization:`Bearer ${key}`}});
     if(!lookup.ok)throw new Error('Could not check the saved quote.');
     const [saved]=await lookup.json();
+    if (!saved) {
+      const existing = await findExistingSmokeQuote(email, phone);
+      if (existing) return res.status(409).json({ error: duplicateQuoteMessage, code: 'CUSTOMER_ALREADY_HAS_QUOTE', tracker_url: quoteTrackerUrl(existing.quote_token) });
+    }
     if(saved){
       if(clean(saved.customer_name)!==name || String(saved.customer_phone||'').replace(/\D/g,'')!==phone.replace(/\D/g,'') ||
         clean(saved.customer_address).replace(/,\s*Australia$/i,'').toLowerCase()!==address.formatted.toLowerCase() ||

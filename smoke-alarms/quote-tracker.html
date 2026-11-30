@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Goldsure · Quote Tracker</title>
+<script src="/assets/quote-builder-session.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -516,6 +517,12 @@ async function loadQuotes() {
     });
     if (!res.ok) { showEmptyTable('Could not load data. Check Supabase credentials.'); showToast('Error loading data.'); return; }
     allQuotes = await res.json();
+    const targetToken = new URLSearchParams(location.search).get('quote_token');
+    if (targetToken && !allQuotes.some(q => q.quote_token === targetToken)) {
+      const targetResponse = await fetch(SUPABASE_URL+'/rest/v1/quote_emails?quote_token=eq.'+encodeURIComponent(targetToken)+'&select=*&limit=1',
+        {headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY}});
+      if (targetResponse.ok) allQuotes.push(...await targetResponse.json());
+    }
     renderKPIs(); renderCharts(); populateAgentFilter(); applyFilters();
     showToast(`Loaded ${allQuotes.length} quote${allQuotes.length !== 1 ? 's' : ''}`);
     loadGhlStages(allQuotes);
@@ -684,6 +691,8 @@ function applyFilters() {
   const now     = new Date();
   filtered = allQuotes.filter(q => {
     if (duplicateOnly && !duplicateAnalysis.groupIds.has(String(q.id))) return false;
+    const targetToken = new URLSearchParams(location.search).get('quote_token');
+    if (targetToken && q.quote_token !== targetToken) return false;
     const sentAt = new Date(q.sent_at);
     if (search) { const hay = `${q.customer_name||''} ${q.customer_email||''} ${q.customer_phone||''} ${q.agent_name||''}`.toLowerCase(); const digits = search.replace(/\D/g,''); const phone = String(q.customer_phone||'').replace(/\D/g,''); if (!hay.includes(search) && !(digits.length >= 6 && phone.endsWith(digits.slice(-9)))) return false; }
     if (service && !(q.service_type||'').toLowerCase().includes(service)) return false;
@@ -744,6 +753,7 @@ function sortBy(col) {
 }
 
 function clearFilters() {
+  const url=new URL(location.href);url.searchParams.delete('quote_token');history.replaceState(null,'',url);
   duplicateOnly = false;
   ['searchInput','filterService','filterLeadType','filterAgent','filterStatus','filterPeriod'].forEach(id => { document.getElementById(id).value = ''; });
   applyFilters();
@@ -907,7 +917,7 @@ function renderTable() {
       <td>${renderViewStat(q)}</td>
       <td><button class="status-btn" onclick="toggleMenu(event,this)" title="Change status"><span class="badge ${statusClass}">${statusLabel}</span><div class="status-menu">${menuItems}</div></button></td>
       <td><button class="ghl-stage-btn status-btn" onclick="toggleGhlMenu(event,this,'${q.id}')" data-email="${esc((q.customer_email||'').toLowerCase().trim())}" title="Change GHL pipeline stage"><span id="ghl-${q.id}" class="${ghlBadgeCls}">${esc(ghlBadgeText)}</span><div class="status-menu ghl-stage-menu" id="ghl-menu-${q.id}"></div></button><br><button class="ghln-link" onclick="openQuoteGhlNotes('${q.id}')">View GHL notes</button></td>
-      <td><a class="view-btn" href="/smoke-alarms/quote.html?token=${encodeURIComponent(q.quote_token)}&source=tracker" target="_blank">View</a>${renderBookingFee(q)}${renderDataforceRetry(q)}</td>
+      <td><a class="view-btn" href="/smoke-alarms/quote.html?token=${encodeURIComponent(q.quote_token)}&source=tracker" target="_blank">View</a>${renderBookingFee(q)}${renderDataforceRetry(q)}${renderQuoteUpdate(q)}</td>
       <td><div class="row-actions"><button class="reminder-btn" onclick="sendReminder('${q.id}')" ${canRemind && !q._reminderSending ? '' : 'disabled'}>${q._reminderSending ? 'Sending…' : 'Remind'}</button></div></td>
       <td>${renderDaysPill(reminderAgeDays, 2)}</td>
       <td><span class="count-badge${reminderCount > 0 ? ' has-reminders' : ''}">${reminderCount}</span></td>
@@ -1223,5 +1233,117 @@ async function confirmReminder(){
   finally{ btn.disabled=false; btn.textContent='Send Reminder'; closeReminderModal(); }
 }
 </script>
+
+<div id="quoteUpdateModal" class="rm-overlay" role="dialog" aria-modal="true" aria-labelledby="quoteUpdateHeading">
+  <div class="rm-card" style="max-height:90vh;overflow:auto">
+    <form id="quoteUpdateForm" onsubmit="sendUpdatedQuote(event)">
+      <div class="rm-head"><h3 id="quoteUpdateHeading">Update quote</h3><button type="button" class="rm-close" onclick="closeQuoteUpdate()">×</button></div>
+      <div class="rm-body">
+        <p class="rm-line" id="quoteUpdateCustomer"></p>
+        <p class="rm-line">Update this customer’s existing quote. Their quote link stays the same.</p>
+        <label class="rm-line" style="display:block">Smoke alarms
+          <input class="rm-textarea" id="quoteUpdateAlarms" type="number" min="1" max="100" step="1" required oninput="previewQuoteUpdate()">
+        </label>
+        <label class="rm-line" style="display:block">Ceiling
+          <select class="rm-textarea" id="quoteUpdateCeiling" onchange="previewQuoteUpdate()"><option value="normal">Normal</option><option value="concrete">Concrete (+$11 per alarm)</option></select>
+        </label>
+        <label class="rm-line" style="display:block">Controllers
+          <input class="rm-textarea" id="quoteUpdateControllers" type="number" min="0" max="100" step="1" required oninput="previewQuoteUpdate()">
+        </label>
+        <label class="rm-line" style="display:block">Discount (incl. GST)
+          <input class="rm-textarea" id="quoteUpdateDiscount" type="number" min="0" step="0.01" required oninput="previewQuoteUpdate()">
+        </label>
+        <p class="rm-line"><strong id="quoteUpdateTotal"></strong></p>
+        <label class="rm-check"><input type="checkbox" id="quoteUpdateSms" checked>Also send an SMS with the updated quote link</label>
+        <p id="quoteUpdateError" role="alert" style="color:#b42318"></p>
+      </div>
+      <div class="rm-foot"><button type="button" class="rm-btn-cancel" onclick="closeQuoteUpdate()">Cancel</button><button class="rm-btn-send" id="quoteUpdateSend" type="submit">Update &amp; send quote</button></div>
+    </form>
+  </div>
+</div>
+<script>
+let updatingQuoteId=null;
+function canUpdateQuote(q) {
+  return !!q.quote_token && !q.accepted_at && !q.booking_fee_paid_at && q.status!=='installed';
+}
+function renderQuoteUpdate(q) {
+  if(!canUpdateQuote(q))return '';
+  return '<div style="margin-top:6px"><button class="reminder-btn" onclick="openQuoteUpdate(\''+q.id+'\')">Update & send quote</button></div>';
+}
+function openQuoteUpdate(id) {
+  const q=allQuotes.find(item=>String(item.id)===String(id));
+  if(!q || !canUpdateQuote(q)){showToast('This quote cannot be overwritten after customer acceptance or payment.');return;}
+  updatingQuoteId=id;
+  document.getElementById('quoteUpdateCustomer').textContent=(q.customer_name||'Customer')+' | '+q.customer_email+' | '+q.customer_phone;
+  const install=q.service_type==='Installation Quote';
+  const unit=Number(q.alarm_unit_price)>98.005?109:98;
+  const base=install?Number(q.alarm_qty)*unit+Number(q.ctrl_qty||0)*49+33:131;
+  document.getElementById('quoteUpdateAlarms').value=install?Number(q.alarm_qty):1;
+  document.getElementById('quoteUpdateControllers').value=Number(q.ctrl_qty||0);
+  document.getElementById('quoteUpdateCeiling').value=unit===109?'concrete':'normal';
+  document.getElementById('quoteUpdateDiscount').value=Math.max(0,Math.round((base-Number(q.grand_total_numeric??q.grand_total))*100)/100);
+  ['quoteUpdateAlarms','quoteUpdateControllers','quoteUpdateCeiling'].forEach(field=>document.getElementById(field).disabled=!install);
+  document.getElementById('quoteUpdateSms').checked=Boolean(q.customer_phone);
+  document.getElementById('quoteUpdateError').textContent='';
+  document.getElementById('quoteUpdateSend').disabled=false;
+  previewQuoteUpdate();
+  document.getElementById('quoteUpdateModal').classList.add('open');
+}
+function quoteUpdateValues() {
+  const q=allQuotes.find(item=>String(item.id)===String(updatingQuoteId));
+  if(!q)return null;
+  const install=q.service_type==='Installation Quote';
+  const qty=install?Number(document.getElementById('quoteUpdateAlarms').value):0;
+  const ctrl=install?Number(document.getElementById('quoteUpdateControllers').value):0;
+  const ceiling=document.getElementById('quoteUpdateCeiling').value;
+  const unit=ceiling==='concrete'?109:98;
+  const base=install?qty*unit+ctrl*49+33:131;
+  const discount=Number(document.getElementById('quoteUpdateDiscount').value);
+  return {q,install,qty,ctrl,ceiling,base,discount,total:Math.round((base-discount)*100)/100};
+}
+function previewQuoteUpdate() {
+  const values=quoteUpdateValues();if(!values)return;
+  document.getElementById('quoteUpdateTotal').textContent='Updated total (incl. GST): '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(values.total);
+  document.getElementById('quoteUpdateDiscount').max=values.base;
+}
+function closeQuoteUpdate() {
+  if(document.getElementById('quoteUpdateSend').disabled)return;
+  document.getElementById('quoteUpdateModal').classList.remove('open');updatingQuoteId=null;
+}
+async function sendUpdatedQuote(event) {
+  event.preventDefault();
+  const values=quoteUpdateValues();if(!values)return;
+  const {q,install,qty,ctrl,ceiling,discount,base}=values;
+  if(!canUpdateQuote(q))return;
+  if((install&&(!Number.isInteger(qty)||qty<1||qty>100))||!Number.isInteger(ctrl)||ctrl<0||ctrl>100||!Number.isFinite(discount)||discount<0||discount>base){
+    document.getElementById('quoteUpdateError').textContent='Check the quantities and discount.';return;
+  }
+  const button=document.getElementById('quoteUpdateSend');
+  button.disabled=true;button.textContent='Sending updated quote…';
+  try {
+    const response=await fetch('/api/smoke-alarms/send',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        update_quote_token:q.quote_token,expected_revision:q.quote_revision||1,
+        customer_name:q.customer_name,to_email:q.customer_email,customer_phone:q.customer_phone,
+        customer_address:q.customer_address,customer_type:q.customer_type,agent_name:window.GoldsureQuoteSession?.get()||q.agent_name,
+        service_type:q.service_type,ceiling_type:ceiling,alarm_qty:qty,ctrl_qty:ctrl,
+        fee_label:install?'Electrician Booking Fee':'Smoke Alarm Inspection Service',fee_amount:install?'$33.00':'$131.00',
+        offer_applied:discount>0,offer_discount:discount,offer_code:discount>0?'Discount':null,
+        send_sms:document.getElementById('quoteUpdateSms').checked
+      })
+    });
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'The updated quote could not be sent.');
+    Object.assign(q,data.quote);
+    document.getElementById('quoteUpdateModal').classList.remove('open');updatingQuoteId=null;
+    renderKPIs();applyFilters();
+    showToast(data.sms_sent?'Updated quote emailed and SMS sent.':'Updated quote emailed.');
+  }catch(error){
+    document.getElementById('quoteUpdateError').textContent=error.message;
+  }finally{button.disabled=false;button.textContent='Update & send quote';}
+}
+</script>
+
 </body>
 </html>
