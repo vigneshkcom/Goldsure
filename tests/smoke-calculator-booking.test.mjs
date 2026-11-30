@@ -1,12 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {bookingActionUrl,verifyBookingAction,signBridge,verifyBridge} from '../lib/smoke-booking-actions.js';
+import {bookingActionUrl,verifyBookingAction,signBridge,verifyBridge,verifyStaffBookingPassword} from '../lib/smoke-booking-actions.js';
 import {acceptCalculatorQuote,calculatorQuote,calculatorBookingStatus,sendCalculatorBookingRequest,pushCalculatorStatus} from '../lib/smoke-calculator-booking.js';
 import handler from '../api/smoke-alarms/calculator-booking.js';
 const lead={id:'123e4567-e89b-12d3-a456-426614174000',quote_token:'1234567890abcdef1234567890abcdef',full_name:'Example Customer',email:'customer@example.com',phone:'0400000000',property_address:'12 Example Street, Brisbane QLD 4000, Australia',alarm_qty:4,controller_qty:0,booking_fee:33,total_inc_gst:425,status:'accepted',accepted_at:'2026-11-26T20:07:20Z',created_at:'2026-11-25T00:00:00Z'};
 const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture',SMOKE_CALCULATOR_BRIDGE_SECRET:'fixture-signing-secret',SMSGATE_USERNAME:'fixture',SMSGATE_PASSWORD:'fixture'};
 const json=data=>new Response(JSON.stringify(data));
+
+test('tracker access needs the configured staff password and a calculator token',()=>{
+ const params={token:'calc-'+lead.quote_token}, staffEnv={DASHBOARD_PASSWORD:'fixture-password'};
+ assert.equal(verifyStaffBookingPassword(params,{'x-goldsure-staff-password':'fixture-password'},staffEnv),true);
+ assert.equal(verifyStaffBookingPassword(params,{},staffEnv),false);
+ assert.equal(verifyStaffBookingPassword(params,{'x-goldsure-staff-password':'wrong'},staffEnv),false);
+ assert.equal(verifyStaffBookingPassword(params,{'x-goldsure-staff-password':'fixture-password'},{}),false);
+ assert.equal(verifyStaffBookingPassword({token:'other-quote'},{'x-goldsure-staff-password':'fixture-password'},staffEnv),false);
+});
+
+test('staff password opens status through the API without sending customer messages',async t=>{
+ const s=fixture();await s.accept();
+ for(const [key,value] of Object.entries({...env,DASHBOARD_PASSWORD:'fixture-password'})){
+   const previous=process.env[key];process.env[key]=value;
+   t.after(()=>{if(previous===undefined)delete process.env[key];else process.env[key]=previous;});
+ }
+ t.mock.method(globalThis,'fetch',s.options.fetchImpl);
+ const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
+ await handler({method:'GET',headers:{'x-goldsure-staff-password':'fixture-password'},query:{token:'calc-'+lead.quote_token}},res);
+ assert.equal(res.code,200);
+ assert.equal(res.body.customer_name,lead.full_name);
+ assert.equal(res.body.job_id,12345);
+ assert.equal(s.email.length,0);assert.equal(s.sms.length,0);
+});
 function fixture(){
  const state={quote:null,record:null,email:[],sms:[],callback:[],jobs:0,ghl:0,optout:false,smsFail:false,emailFail:false};
  state.fetchImpl=async(url,init={})=>{
@@ -119,6 +143,7 @@ test('unsigned action requests and scanners cannot trigger customer messages',as
  }
 });
 
+
 test('minimal database writes can return empty 201 and 200 bodies on acceptance, retry and unlock', async()=>{
  const s=fixture(), original=s.options.fetchImpl;
  s.options.fetchImpl=async(url,init={})=>{
@@ -139,3 +164,4 @@ test('minimal database writes can return empty 201 and 200 bodies on acceptance,
  assert.equal(s.sms.length,1);
  assert.equal(s.record.lock_token,null);
 });
+
