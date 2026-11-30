@@ -1,38 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {bookingActionUrl,verifyBookingAction,signBridge,verifyBridge,verifyStaffBookingPassword} from '../lib/smoke-booking-actions.js';
-import {acceptCalculatorQuote,calculatorQuote,calculatorBookingStatus,sendCalculatorBookingRequest,pushCalculatorStatus} from '../lib/smoke-calculator-booking.js';
+import {bookingActionUrl,verifyBookingAction,signBridge,verifyBridge,isCalculatorBookingToken} from '../lib/smoke-booking-actions.js';
+import {acceptCalculatorQuote,calculatorQuote,calculatorBookingStatus,sendCalculatorBookingRequest,pushCalculatorStatus,syncCalculatorBooking} from '../lib/smoke-calculator-booking.js';
 import handler from '../api/smoke-alarms/calculator-booking.js';
 const lead={id:'123e4567-e89b-12d3-a456-426614174000',quote_token:'1234567890abcdef1234567890abcdef',full_name:'Example Customer',email:'customer@example.com',phone:'0400000000',property_address:'12 Example Street, Brisbane QLD 4000, Australia',alarm_qty:4,controller_qty:0,booking_fee:33,total_inc_gst:425,status:'accepted',accepted_at:'2026-11-26T20:07:20Z',created_at:'2026-11-25T00:00:00Z'};
 const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture',SMOKE_CALCULATOR_BRIDGE_SECRET:'fixture-signing-secret',SMSGATE_USERNAME:'fixture',SMSGATE_PASSWORD:'fixture'};
 const json=data=>new Response(JSON.stringify(data));
 
-test('tracker access needs the configured staff password and a calculator token',()=>{
- const params={token:'calc-'+lead.quote_token}, staffEnv={DASHBOARD_PASSWORD:'fixture-password'};
- assert.equal(verifyStaffBookingPassword(params,{'x-goldsure-staff-password':'fixture-password'},staffEnv),true);
- assert.equal(verifyStaffBookingPassword(params,{},staffEnv),false);
- assert.equal(verifyStaffBookingPassword(params,{'x-goldsure-staff-password':'wrong'},staffEnv),false);
- assert.equal(verifyStaffBookingPassword(params,{'x-goldsure-staff-password':'fixture-password'},{}),false);
- assert.equal(verifyStaffBookingPassword({token:'other-quote'},{'x-goldsure-staff-password':'fixture-password'},staffEnv),false);
+test('booking requests use the customer token without a password',()=>{
+ assert.equal(isCalculatorBookingToken('calc-'+lead.quote_token),true);
+ assert.equal(isCalculatorBookingToken('other-quote'),false);
+ assert.equal(isCalculatorBookingToken(''),false);
 });
 
-test('staff password opens status through the API without sending customer messages',async t=>{
+test('token opens status through the API without sending customer messages',async t=>{
  const s=fixture();await s.accept();
- for(const [key,value] of Object.entries({...env,DASHBOARD_PASSWORD:'fixture-password'})){
+ for(const [key,value] of Object.entries(env)){
    const previous=process.env[key];process.env[key]=value;
    t.after(()=>{if(previous===undefined)delete process.env[key];else process.env[key]=previous;});
  }
  t.mock.method(globalThis,'fetch',s.options.fetchImpl);
  const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
- await handler({method:'GET',headers:{'x-goldsure-staff-password':'fixture-password'},query:{token:'calc-'+lead.quote_token}},res);
+ await handler({method:'GET',headers:{},query:{token:'calc-'+lead.quote_token,action:'send'}},res);
  assert.equal(res.code,200);
  assert.equal(res.body.customer_name,lead.full_name);
  assert.equal(res.body.job_id,12345);
  assert.equal(s.email.length,0);assert.equal(s.sms.length,0);
 });
 function fixture(){
- const state={quote:null,record:null,email:[],sms:[],callback:[],jobs:0,ghl:0,optout:false,smsFail:false,emailFail:false};
+ const state={quote:null,record:null,email:[],sms:[],callback:[],jobs:0,ghl:0,optout:false,smsFail:false,emailFail:false,noteFail:false,requestNotes:[]};
  state.fetchImpl=async(url,init={})=>{
    const u=new URL(url),body=init.body?JSON.parse(init.body):{};
    if(u.hostname==='smokealarms.goldsure.com.au'){assert.equal(verifyBridge(body,init.headers,env),true);state.callback.push(body);return json({success:true});}
@@ -56,6 +53,12 @@ function fixture(){
    throw new Error('Unexpected URL '+url);
  };
  state.options={env,fetchImpl:state.fetchImpl,syncDataforce:async()=>{state.jobs++;return {synced:true,jobId:12345,appointmentId:67890};},syncGhl:async()=>{state.ghl++;return {moved:true};},mail:async mail=>{state.email.push(mail);if(state.emailFail){const error=new Error('Mailbox rejected send');error.status=503;throw error;}}};
+ state.options.syncBookingNote=async()=>{
+   if(state.noteFail)return {synced:false,reason:'fixture-outage'};
+   const requestKey=[state.record.email_status,state.record.email_sent_at||'',state.record.sms_status,state.record.sms_sent_at||''].join('|');
+   if(state.record.ghl_request_note_key!==requestKey)state.requestNotes.push({email:state.record.email_status,sms:state.record.sms_status});
+   return {synced:true,requestKey};
+ };
  state.accept=()=>acceptCalculatorQuote(lead,state.options);
  state.send=()=>sendCalculatorBookingRequest('calc-'+lead.quote_token,state.options);
  return state;
@@ -99,12 +102,14 @@ test('request sends both channels to stored recipients and repeated clicks do no
  const s=fixture();await s.accept();
  assert.equal((await s.send()).success,true);
  assert.equal(s.email.length,1);assert.equal(s.sms.length,1);
+ assert.deepEqual(s.requestNotes,[{email:'sent',sms:'sent'}]);
  assert.deepEqual(s.email[0].to,['customer@example.com']);
  assert.deepEqual(s.sms[0].phoneNumbers,['+61400000000']);
  assert.match(s.sms[0].textMessage.text,/\$33/);
  assert.match(s.email[0].html,/accept-quote.html\?token=calc-/);
  await s.send();
  assert.equal(s.email.length,1);assert.equal(s.sms.length,1);
+ assert.equal(s.requestNotes.length,1);
 });
 test('partial failure retries only the failed channel',async()=>{
  const s=fixture();await s.accept();s.smsFail=true;
@@ -135,12 +140,21 @@ test('SMS opt-out is respected and reported independently of email',async()=>{
  const s=fixture();await s.accept();s.optout=true;const result=await s.send();
  assert.equal(result.email_sent,true);assert.equal(result.sms_status,'opted-out');assert.equal(s.sms.length,0);
 });
-test('unsigned action requests and scanners cannot trigger customer messages',async()=>{
+test('missing-token requests cannot trigger customer messages',async()=>{
  for(const method of ['GET','POST']){
   const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
-  await handler({method,headers:{},query:{},body:{action:'send',token:'calc-'+lead.quote_token}},res);
-  assert.equal(res.code,401);
+  await handler({method,headers:{},query:{},body:{action:'send'}},res);
+  assert.equal(res.code,400);
  }
+});
+
+test('GHL failure retries the delivery note through sync without resending either message',async()=>{
+ const s=fixture();await s.accept();s.noteFail=true;
+ const sent=await s.send();assert.equal(sent.success,false);assert.equal(sent.ghl_note_synced,false);
+ assert.equal(s.email.length,1);assert.equal(s.sms.length,1);assert.match(s.record.sync_error,/GHL booking request note/);
+ s.noteFail=false;await syncCalculatorBooking('calc-'+lead.quote_token,s.options);
+ assert.equal(s.requestNotes.length,1);assert.equal(s.record.sync_error,null);
+ assert.equal(s.email.length,1);assert.equal(s.sms.length,1);
 });
 
 
