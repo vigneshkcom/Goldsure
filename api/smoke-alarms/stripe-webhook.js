@@ -102,6 +102,7 @@ export default async function handler(req, res) {
       quoteToken: token, quoteTable: 'quote_emails', pipelineNames: ['Smoke Alarms'],
       pipelineId: process.env.SMOKE_ALARMS_PIPELINE_ID,
       stageId: process.env.SMOKE_ALARMS_QUOTE_ACCEPTED_STAGE_ID,
+      createIfMissing: true,
     });
   } catch (error) {
     console.error('[Smoke Stripe] GHL paid stage failed', error.message);

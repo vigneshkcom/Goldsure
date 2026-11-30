@@ -70,7 +70,9 @@ test('Stripe queues staff email, records GHL payment note, and restores Quote Ac
   const sent = [];
   const notes = [];
   let paymentNoteFailures = 1;
-  let stageFailures = 1;
+  // GHL calls are retried up to 3 times per request, so a stage outage must
+  // outlast one full delivery to make Stripe retry the webhook.
+  let stageFailures = 3;
   let opportunityStage = 'not-interested';
   let stageUpdates = 0;
   const queued = [];
