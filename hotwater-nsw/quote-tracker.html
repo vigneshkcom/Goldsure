@@ -386,6 +386,7 @@ td:nth-child(6) span, td:nth-child(6) .chip { white-space: normal; }
     <div class="kpi-card"><div class="kpi-label">Quotes Sent</div><div class="kpi-val" id="kpi-total">—</div><div class="kpi-sub">All time</div></div>
     <div class="kpi-card"><div class="kpi-label">Rejected</div><div class="kpi-val" id="kpi-rejected">—</div><div class="kpi-sub">Declined by customer</div></div>
     <div class="kpi-card"><div class="kpi-label">Accepted</div><div class="kpi-val" id="kpi-accepted">—</div><div class="kpi-sub" id="kpi-rate">Conversion rate</div></div>
+    <div class="kpi-card"><div class="kpi-label">Installed</div><div class="kpi-val" id="kpi-installed">—</div><div class="kpi-sub">Completed installations</div></div>
     <div class="kpi-card"><div class="kpi-label">Avg Quote Value</div><div class="kpi-val" id="kpi-avg">—</div><div class="kpi-sub">Per quote</div></div>
     <div class="kpi-card"><div class="kpi-label">Home Energy Saver Loans</div><div class="kpi-val" id="kpi-finance">—</div><div class="kpi-sub" id="kpi-finance-sub">By Brighte</div></div>
   </div>
@@ -401,7 +402,7 @@ td:nth-child(6) span, td:nth-child(6) .chip { white-space: normal; }
     <div class="filter-divider"></div>
     <select class="filter-select" id="filterModel" onchange="applyFilters()"><option value="">All Models</option></select>
     <select class="filter-select" id="filterAgent" onchange="applyFilters()"><option value="">All Agents</option></select>
-    <select class="filter-select" id="filterStatus" onchange="applyFilters()"><option value="">All Statuses</option><option value="sent">Sent</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option><option value="expired">Expired</option><option value="installed">Installed</option></select>
+    <select class="filter-select" id="filterStatus" onchange="applyFilters()"><option value="">All Statuses</option><option value="sent">Sent</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option><option value="expired">Expired</option><option value="installed">Installed</option><option value="accepted_pending">Accepted, not installed</option></select>
     <select class="filter-select" id="filterPeriod" onchange="applyFilters()"><option value="">All Time</option><option value="today">Today</option><option value="week">Last 7 Days</option><option value="month">Last 30 Days</option></select>
     <button class="clear-btn" onclick="clearFilters()">Clear</button>
     <span class="results-count"><strong id="results-count">0</strong> quotes shown</span>
@@ -419,7 +420,8 @@ td:nth-child(6) span, td:nth-child(6) .chip { white-space: normal; }
             <th>Photos</th>
             <th onclick="sortBy('agent_name')" data-col="agent_name">Agent<i class="sort-caret"></i></th>
             <th>Heat Pump</th>
-            <th onclick="sortBy('final_price')" data-col="final_price">Total Installed<i class="sort-caret"></i></th>
+            <th onclick="sortBy('final_price')" data-col="final_price">Quoted Amount<i class="sort-caret"></i></th>
+            <th onclick="sortBy('actual_paid')" data-col="actual_paid">Actual Paid<i class="sort-caret"></i></th>
             <th onclick="sortBy('sent_at')" data-col="sent_at">Days Since Quote</th>
             <th onclick="sortBy('view_count')" data-col="view_count">Online Views<i class="sort-caret"></i></th>
             <th>Status</th>
@@ -642,9 +644,17 @@ function dayHeat(cnt,max){
   return 'day-heat-'+(r>0.85?5:r>0.65?4:r>0.45?3:r>0.25?2:1);
 }
 
+function actualPaidCell(q){
+  if(q.actual_paid==null)return "—";
+  const fmt=n=>Number(n).toLocaleString("en-AU",{style:"currency",currency:"AUD"});
+  if(q.final_price==null)return fmt(q.actual_paid);
+  const d=Math.round((Number(q.actual_paid)-Number(q.final_price))*100)/100;
+  return `${fmt(q.actual_paid)}<div class="td-sub" style="color:${d>0?"#15803d":d<0?"#b91c1c":"inherit"};font-weight:600">${d>0?"+":d<0?"−":""}${fmt(Math.abs(d))}</div>`;
+}
 function renderKPIs(){
   const total=allQuotes.length;
-  const accepted=allQuotes.filter(q=>q.status==='accepted'||q.status==='installed'||q.accepted===true).length;
+  const accepted=allQuotes.filter(q=>q.status==='accepted'||q.status==='installed').length;
+  document.getElementById('kpi-installed').textContent=allQuotes.filter(q=>q.installed===true).length;
   const rejected=allQuotes.filter(q=>(q.status||'').toLowerCase()==='rejected').length;
   const value=allQuotes.reduce((s,q)=>s+(parseFloat(q.final_price)||0),0);
   const financed=allQuotes.filter(q=>q.finance_requested===true).length;
@@ -699,7 +709,9 @@ function applyFilters(){
     if(search){const hay=`${q.customer_name||''} ${q.customer_email||''} ${q.customer_phone||''} ${q.agent_name||''} ${q.heat_pump_model||''} ${q.property_address||''}`.toLowerCase();const digits=search.replace(/\D/g,'');const phone=String(q.customer_phone||'').replace(/\D/g,'');if(!hay.includes(search)&&!(digits.length>=6&&phone.endsWith(digits.slice(-9))))return false;}
     if(model && (q.heat_pump_model||'').toLowerCase()!==model) return false;
     if(agent && (q.agent_name||'').toLowerCase()!==agent) return false;
-    if(status && (q.status||'').toLowerCase()!==status) return false;
+    if(status==='installed'){if(q.installed!==true)return false;}
+    else if(status==='accepted_pending'){if(q.status!=='accepted'||q.installed===true)return false;}
+    else if(status && (q.status||'').toLowerCase()!==status) return false;
     if(period==='today'){const t=new Date();t.setHours(0,0,0,0); if(sentAt<t)return false;}
     else if(period==='week'){ if(sentAt<new Date(now-7*864e5))return false; }
     else if(period==='month'){ if(sentAt<new Date(now-30*864e5))return false; }
@@ -708,7 +720,7 @@ function applyFilters(){
   filtered.sort((a,b)=>{
     let av=a[sortCol],bv=b[sortCol];
     if(sortCol==='sent_at'||sortCol==='last_reminder_sent_at'||sortCol==='last_viewed_at'){av=av?new Date(av):new Date(0);bv=bv?new Date(bv):new Date(0);}
-    if(sortCol==='final_price'||sortCol==='reminder_count'||sortCol==='view_count'){av=parseFloat(av)||0;bv=parseFloat(bv)||0;}
+    if(sortCol==='actual_paid'||sortCol==='final_price'||sortCol==='reminder_count'||sortCol==='view_count'){av=parseFloat(av)||0;bv=parseFloat(bv)||0;}
     if(av<bv)return sortDir==='asc'?-1:1; if(av>bv)return sortDir==='asc'?1:-1; return 0;
   });
   document.getElementById('results-count').textContent=filtered.length;
@@ -785,13 +797,13 @@ async function updateGhlStage(e,quoteId,email,stageId,stageName){
 
 function renderTable(){
   const tbody=document.getElementById('table-body');
-  if(!filtered.length){ tbody.innerHTML=`<tr><td colspan="17"><div class="empty-state"><div class="empty-icon">📭</div><h3>No quotes found</h3><p>Send your first NSW quote from the Quote Builder.</p></div></td></tr>`; updateDeleteBtn(); return; }
+  if(!filtered.length){ tbody.innerHTML=`<tr><td colspan="18"><div class="empty-state"><div class="empty-icon">📭</div><h3>No quotes found</h3><p>Send your first NSW quote from the Quote Builder.</p></div></td></tr>`; updateDeleteBtn(); return; }
   tbody.innerHTML=filtered.map(q=>{
     const date=q.sent_at?new Date(q.sent_at).toLocaleString('en-AU',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
     const st=(q.status||'sent').toLowerCase();
     const statusClass={sent:'badge-sent',accepted:'badge-accepted',rejected:'badge-rejected',expired:'badge-expired',installed:'badge-installed'}[st]||'badge-sent';
     const statusLabel=st==='accepted'?(q.accepted_at?'Customer accepted':'Accepted internally'):st;
-    const canRemind=st==='sent'&&!!q.customer_email&&!!q.quote_token;
+    const canRemind=q.installed!==true&&st==='sent'&&!!q.customer_email&&!!q.quote_token;
     const menuItems=STATUSES.map(s=>`<div class="status-menu-item${s===st?' active':''}" onclick="updateStatus(event,'${q.id}','${s}')"><span class="dot dot-${s}"></span>${s==='accepted'?'Accepted internally':s.charAt(0).toUpperCase()+s.slice(1)}</div>`).join('');
     const ghlEmail=(q.customer_email||'').toLowerCase().trim();
     const ghlD=ghlOppData[ghlEmail];
@@ -804,10 +816,11 @@ function renderTable(){
       <td>${renderPhotoRequest(q)}</td>
       <td>${agentChip(q.agent_name)}</td>
       <td>${q.heat_pump_model?`<span class="model-badge">${esc(MODEL_LABEL[q.heat_pump_model]||q.heat_pump_model)}</span>`:'—'}</td>
-      <td class="td-oop">${money(q.final_price)}${findDiscountOffer(q)?`<div class="td-sub" style="color:#167249;font-weight:500">$300 off · was ${money(findDiscountOffer(q).previous_price)}</div>`:''}</td>
+      <td class="td-oop">${q.final_price==null?"—":money(q.final_price)}${findDiscountOffer(q)?`<div class="td-sub" style="color:#167249;font-weight:500">$300 off · was ${money(findDiscountOffer(q).previous_price)}</div>`:''}</td>
+      <td class="td-oop">${actualPaidCell(q)}</td>
       <td>${renderDaysPill(daysSince(q.sent_at),4)}</td>
       <td>${renderViewStat(q)}</td>
-      <td><button class="status-btn" onclick="toggleMenu(event,this)" title="Change status"><span class="badge ${statusClass}">${statusLabel}</span><div class="status-menu">${menuItems}</div></button></td>
+      <td><button class="status-btn" onclick="toggleMenu(event,this)" title="Change status"><span class="badge ${statusClass}">${statusLabel}</span><div class="status-menu">${menuItems}</div></button>${q.installed===true?'<div><span class="badge badge-installed">Installed</span></div>':''}</td>
       <td><button class="ghl-stage-btn status-btn" onclick="toggleGhlMenu(event,this,'${q.id}')" data-email="${esc(ghlEmail)}" title="Change GHL pipeline stage"><span id="ghl-${q.id}" class="${ghlBadgeCls}">${esc(ghlBadgeText)}</span><div class="status-menu ghl-stage-menu" id="ghl-menu-${q.id}"></div></button><br><button class="ghln-link" onclick="openQuoteGhlNotes('${q.id}')">View GHL notes</button></td>
       <td>${q.finance_requested?'<span class="fin-badge fin-yes">Yes</span>':'<span class="fin-badge fin-no">No</span>'}</td>
       <td><a class="view-btn" href="/hotwater-nsw/quote.html?token=${encodeURIComponent(q.quote_token)}&source=tracker" target="_blank">View</a></td>
@@ -836,11 +849,11 @@ async function updateStatus(e,id,newStatus){
     const res=await fetch(`${SUPABASE_URL}/rest/v1/nsw_hws_quotes?id=eq.${id}`,{
       method:'PATCH',
       headers:{...HEADERS,'Content-Type':'application/json',Prefer:'return=minimal'},
-      body:JSON.stringify({status:newStatus,updated_at:new Date().toISOString()})
+      body:JSON.stringify(newStatus==='installed'?{status:'accepted',accepted:true,installed:true,updated_at:new Date().toISOString()}:{status:newStatus,accepted:newStatus==='accepted',updated_at:new Date().toISOString()})
     });
     if(!res.ok){ showToast('Update failed: '+(await res.text()).slice(0,80)); return; }
     const q=allQuotes.find(x=>String(x.id)===String(id));
-    if(q)q.status=newStatus;
+    if(q){q.status=newStatus==='installed'?'accepted':newStatus;q.accepted=q.status==='accepted';if(newStatus==='installed')q.installed=true;}
     const label=newStatus==='accepted'?'Accepted internally':newStatus.charAt(0).toUpperCase()+newStatus.slice(1);
     renderKPIs(); applyFilters(); showToast(`Status → ${label}`);
   }catch(err){ console.error(err); showToast('Network error updating status.'); }
@@ -876,11 +889,11 @@ async function deleteSelected(){
 
 function exportCSV(){
   if(!filtered.length){ showToast('No quotes to export.'); return; }
-  const headers=['Date Sent','Customer','Email','Phone','Address','Agent','Heat Pump','Existing System','Total Installed','Deposit','Home Energy Saver Loan by Brighte','Amount Financed','Fortnightly','Term (yrs)','Days Since Quote','Status','Days Since Reminder','Reminder Count'];
+  const headers=['Date Sent','Customer','Email','Phone','Address','Agent','Heat Pump','Existing System','Quoted Amount','Actual Paid','Difference','Installed','Dataforce Job','Deposit','Home Energy Saver Loan by Brighte','Amount Financed','Fortnightly','Term (yrs)','Days Since Quote','Status','Days Since Reminder','Reminder Count'];
   const rows=filtered.map(q=>[
     q.sent_at?new Date(q.sent_at).toLocaleString('en-AU'):'',
     q.customer_name||'',q.customer_email||'',q.customer_phone||'',q.property_address||'',q.agent_name||'',
-    q.heat_pump_model||'',q.existing_system||'',q.final_price||'',
+    q.heat_pump_model||'',q.existing_system||'',q.final_price??'',q.actual_paid??'',q.actual_paid!=null&&q.final_price!=null?Math.round((Number(q.actual_paid)-Number(q.final_price))*100)/100:'',q.installed===true?'Yes':'No',q.dataforce_job_id||'',
     q.deposit_amount??220,q.finance_requested?'Yes':'No',q.amount_financed||'',q.fortnightly_repayment||'',q.finance_term_years||'',
     daysSince(q.sent_at)??'',q.status||'sent',daysSince(q.last_reminder_sent_at)??'',getReminderCount(q)
   ].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(','));
@@ -890,7 +903,7 @@ function exportCSV(){
   showToast(`Exported ${filtered.length} quotes`);
 }
 
-function showEmptyTable(msg){ document.getElementById('results-count').textContent='0'; document.getElementById('table-body').innerHTML=`<tr><td colspan="17"><div class="empty-state"><div class="empty-icon">🔌</div><h3>No Data</h3><p>${esc(msg)}</p></div></td></tr>`; }
+function showEmptyTable(msg){ document.getElementById('results-count').textContent='0'; document.getElementById('table-body').innerHTML=`<tr><td colspan="18"><div class="empty-state"><div class="empty-icon">🔌</div><h3>No Data</h3><p>${esc(msg)}</p></div></td></tr>`; }
 
 async function doSendReminder(id, sendSms, smsText){
   const q=allQuotes.find(x=>String(x.id)===String(id)); if(!q){ showToast('Quote not found.'); return; }
