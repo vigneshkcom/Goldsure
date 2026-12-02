@@ -34,7 +34,7 @@ Select a system, fill the customer details, leave electricity details empty and 
 - Staff see Accepted / Awaiting acceptance / Expired separately from delivery/GHL status. Accepted time and signer appear on review. Expired quotes remain readable and cannot be resent to extend validity.
 - Acceptance is surfaced through tracker and event history. There is no configured battery staff-notification recipient; no new recipient or external notification provider is invented. GHL lead mapping/stage behaviour is unchanged.
 - Energy inputs are independently optional and immutable after save. Bill amount alone does not create savings. No financial model is claimed or displayed.
-- Public responses omit internal notes, energy inputs, document storage paths, hashes and GHL IDs. Quote lists omit bearer tokens and internal notes. Customer PDF route remains unavailable. Existing password-free staff workflow is preserved; no authentication redesign is included.
+- Public responses omit internal notes, energy inputs, document storage paths, hashes and GHL IDs. Quote lists omit bearer tokens and internal notes. Customer PDF route remains unavailable. The quote email attaches the generated design and performance estimate PDF (typical-household assumptions, no customer electricity inputs). Existing password-free staff workflow is preserved; no authentication redesign is included.
 - Preview requires an explicitly isolated store; default preview mail/GHL implementations do not call external services. The local preview script injects only demonstration adapters.
 
 ## Migration review before any deployment
