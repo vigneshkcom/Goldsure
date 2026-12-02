@@ -23,6 +23,8 @@ import {
   purchaseOrderRateCard,
 } from '../../lib/dataforce-purchase-orders.js';
 
+import { availableDates, bookingLimit } from '../../electrician-availability/availability.js';
+
 const DATAFORCE_BASE_URL = 'https://asap-api.dataforce.com.au';
 const DATAFORCE_INSTANCE = 'GOLDSURE_ASAP';
 const DATAFORCE_GRANT_TYPE = 'client_credentials';
@@ -39,6 +41,7 @@ const TEAM_FIELDWORKERS = [
   { id: 1009, name: 'Alex Symonds', displayName: 'Alex Symonds', color: '#fdab3d', active: true },
   { id: 1011, name: 'Gurdip Singh', displayName: 'Gurdip Singh', color: '#0073ea', active: true },
   { id: 1012, name: 'Mason Adams', displayName: 'Mason Adams', color: '#00c875', active: true },
+  { id: 1015, name: 'Peter Bakker', displayName: 'Peter Bakker', color: '#146570', active: true, rosterName: 'Peter' },
   { id: 1007, name: 'Core Energy Group Pty Ltd', displayName: 'Surya', color: INACTIVE_COLOR, active: false },
   { id: 1008, name: 'Blake Harrison', displayName: 'Blake Harrison', color: INACTIVE_COLOR, active: false },
   { id: 1010, name: 'Liam Stuart', displayName: 'Liam Stuart', color: INACTIVE_COLOR, active: false },
@@ -476,7 +479,10 @@ async function dataforceTeamBookingSuggestions(address, startDate, days) {
       byDate.get(date).push(appointment);
     });
     byDate.forEach((dayAppointments, date) => {
-      if (dayAppointments.length > 0 && dayAppointments.length < TEAM_SUGGESTION_MAX_JOBS) {
+      const rosterName = fieldworker.rosterName;
+      if (rosterName && !availableDates.some(day => day.date === date && day.electricians.includes(rosterName))) return;
+      const limit = rosterName ? bookingLimit(date, rosterName) : TEAM_SUGGESTION_MAX_JOBS;
+      if (dayAppointments.length > 0 && dayAppointments.length < limit) {
         eligible.push({ date, fieldworker, appointments: dayAppointments });
       }
     });

@@ -23,8 +23,8 @@ export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
 
 export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 11, Nigel: 8, Peter: 8 };
 
-// Add Peter's confirmed fieldworker mapping before enabling his booking sync.
-export const dataforcePendingWorkers = ['Peter'];
+// Workers without a confirmed fieldworker ID remain visible without booking sync.
+export const dataforcePendingWorkers = [];
 
 // Mason has three bookings on 30 November: offer one more before 2 December.
 export const bookingPriorities = {
