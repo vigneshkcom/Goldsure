@@ -1,5 +1,6 @@
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
 import { SMSGATE_API } from '../../lib/sms-gate.js';
+import { quoteReminderCopy, parseQuoteDate } from '../../lib/quote-reminders.js';
 function esc(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -169,50 +170,16 @@ async function sendReminderSms(data) {
   }
 }
 
-function parseQuoteDate(value) {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function reminderCopy(reminderNumber, expiryDate) {
-  const expiry = expiryDate
-    ? expiryDate.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })
-    : '';
-  if (reminderNumber >= 3) return {
-    eyebrow: 'Final Quote Reminder',
-    heading: 'Your quote expires tomorrow',
-    intro: `This is a final reminder that your Goldsure smoke alarm quote${expiry ? ` expires on <strong>${esc(expiry)}</strong>` : ' is about to expire'}.`,
-    detail: 'If you would like to proceed at the quoted price, please view and accept it online today. If you need help or would like to discuss any details, simply reply to this email or call our team.',
-    subject: 'Final reminder: Your Goldsure quote expires tomorrow',
-  };
-  if (reminderNumber === 2) return {
-    eyebrow: 'Quote Reminder',
-    heading: 'A quick follow-up on your quote',
-    intro: `Your Goldsure smoke alarm quote is still available${expiry ? ` and remains valid until <strong>${esc(expiry)}</strong>` : ''}.`,
-    detail: 'You can review the full quote and accept it online whenever you are ready. If anything needs changing, reply to this email and our team will be happy to help.',
-    subject: 'Reminder: Your Goldsure smoke alarm quote',
-  };
-  return {
-    eyebrow: 'Quote Reminder',
-    heading: 'Your quote is ready when you are',
-    intro: `Just a friendly reminder that your Goldsure smoke alarm quote is ready to view online${expiry ? ` and is valid until <strong>${esc(expiry)}</strong>` : ''}.`,
-    detail: 'You can review every detail and accept the quote online. If you have any questions, reply to this email or call us and we will be glad to help.',
-    subject: 'Your Goldsure smoke alarm quote is ready to view',
-  };
-}
-
 export function buildReminderSubject(data) {
-  return reminderCopy(qty(data.reminder_count) + 1, null).subject;
+  return quoteReminderCopy(data, 'smoke alarm', 'Australia/Brisbane').subject;
 }
 
 export function buildReminderEmail(data) {
   const customerName = esc(data.customer_name || 'there');
-  const reminderCount = qty(data.reminder_count) + 1;
   const issuedDate = parseQuoteDate(data.sent_at);
-  const sentDate = issuedDate ? issuedDate.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const sentDate = issuedDate ? issuedDate.toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const expiryDate = issuedDate ? new Date(issuedDate.getTime() + 21 * 86400000) : null;
-  const copy = reminderCopy(reminderCount, expiryDate);
+  const copy = quoteReminderCopy(data, 'smoke alarm', 'Australia/Brisbane');
   const baseUrl = process.env.SITE_URL || 'https://portal.goldsure.com.au';
   const quoteUrl = `${baseUrl.replace(/\/$/, '')}/smoke-alarms/quote.html?token=${encodeURIComponent(data.quote_token)}`;
   const acceptUrl = `${baseUrl.replace(/\/$/, '')}/accept-quote.html?token=${encodeURIComponent(data.quote_token)}`;
@@ -304,7 +271,7 @@ export function buildReminderEmail(data) {
               <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background:#faf6ec;border-left:3px solid #b08d2e;">
                 <tr><td style="padding:10px 14px;">
                   <p style="margin:0 0 3px;font-family:Arial,Helvetica,sans-serif;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:2px;color:#b08d2e;">Quote Details</p>
-                  <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#333333;line-height:1.6;">Service: ${serviceType}<br>Address: ${customerAddress}${sentDate ? `<br>Quote issued: ${esc(sentDate)}` : ''}${expiryDate ? `<br>Valid until: ${esc(expiryDate.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}</p>
+                  <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#333333;line-height:1.6;">Service: ${serviceType}<br>Address: ${customerAddress}${sentDate ? `<br>Quote issued: ${esc(sentDate)}` : ''}${expiryDate ? `<br>Valid until: ${esc(expiryDate.toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}</p>
                 </td></tr>
               </table>
 
@@ -373,6 +340,7 @@ export default async function handler(req, res) {
     grand_total,
     grand_total_numeric,
     reminder_count,
+    reminder_day,
     sent_at,
     send_sms,
     sms_text,
@@ -403,11 +371,12 @@ export default async function handler(req, res) {
     grand_total,
     grand_total_numeric,
     reminder_count,
+    reminder_day,
     sent_at,
   });
 
   try {
-    const reminderSubject = buildReminderSubject({ reminder_count });
+    const reminderSubject = buildReminderSubject({ reminder_count, reminder_day, sent_at });
     // Send via Hostinger (from info@); fall back to Resend so a reminder is never lost.
     let emailSent = false;
     try {

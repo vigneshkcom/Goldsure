@@ -8,6 +8,7 @@
 // POST { ...quote fields, email_body, send_sms }
 
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
+import { quoteReminderCopy } from '../../lib/quote-reminders.js';
 import { findOrCreateGhlContact } from '../../lib/ghl-contact.js';
 import { ensureOpportunityInStage } from '../../lib/ghl-opportunity.js';
 import { calculateQuote, HEAT_PUMP_LABEL, EXISTING_SYSTEM_LABEL } from './pricing.js';
@@ -170,7 +171,7 @@ function buildEmailHtml(q, calc, quoteUrl, acceptUrl, emailBody) {
       <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr>
         <td valign="middle"><img src="${SITE}/assets/goldsure-inverted-logo.jpg" alt="Goldsure" width="150" style="display:block;width:150px;height:auto;"></td>
         <td valign="middle" align="right">
-          <div style="font-family:${FONT};font-size:18px;font-weight:700;letter-spacing:5px;color:#c9a13b;">QUOTATION</div>
+          <div style="font-family:${FONT};font-size:18px;font-weight:700;letter-spacing:5px;color:#c9a13b;">${q.is_reminder ? esc(quoteReminderCopy(q, 'NSW hot water').eyebrow) : 'QUOTATION'}</div>
           <div style="font-family:${FONT};font-size:11px;color:#8b93a3;margin-top:5px;">${quoteNo} &nbsp;·&nbsp; ${quoteDate}</div>
         </td>
       </tr></table>
@@ -317,16 +318,8 @@ async function sendReminder(body, res, SUPABASE_URL, SUPABASE_KEY, HEADERS) {
   const quoteUrl = `${SITE}/hotwater-nsw/quote.html?token=${encodeURIComponent(quote_token)}`;
   const acceptUrl = `${SITE}/hotwater-nsw/accept.html?token=${encodeURIComponent(quote_token)}`;
 
-  const reminderNo = (Number(reminder_count) || 0) + 1;
-  const reminderCopy = reminderNo >= 2
-    ? {
-        subject: 'Final reminder: Your Goldsure NSW hot water quote expires soon',
-        body: 'This is a final reminder that your Goldsure NSW hot water quote is still available. It expires after 21 days from the date it was sent. Please review and accept it online today if you would like to proceed. If you need any changes, reply to this email or call our team on 02 7251 0007.',
-      }
-    : {
-        subject: 'Reminder: Your Goldsure NSW hot water quote is ready',
-        body: 'Just a friendly reminder that your Goldsure NSW hot water quote is ready to review online. If you would like to proceed, click Accept on the quote and our team will call you to arrange the next steps. If you have any questions, reply to this email or call 02 7251 0007.',
-      };
+  const reminderCopy = quoteReminderCopy(body, 'NSW hot water');
+  const reminderBody = [reminderCopy.heading, reminderCopy.intro, reminderCopy.detail].join('\n\n');
 
   try {
     await sendHostingerMail({
@@ -334,7 +327,7 @@ async function sendReminder(body, res, SUPABASE_URL, SUPABASE_KEY, HEADERS) {
       bcc: ['info@goldsure.com.au'],
       displayName: 'Goldsure Pty Ltd',
       subject: reminderCopy.subject,
-      html: buildEmailHtml(body, body, quoteUrl, acceptUrl, email_body || reminderCopy.body),
+      html: buildEmailHtml(body, body, quoteUrl, acceptUrl, reminderBody),
     });
   } catch (e) {
     console.error('[NSW HWS] reminder email send failed:', e.message);

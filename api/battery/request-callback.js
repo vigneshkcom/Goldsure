@@ -9,6 +9,7 @@
 //   POST { fullName, phone, ... }       → legacy battery callback email (unchanged)
 
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
+import { quoteReminderCopy } from '../../lib/quote-reminders.js';
 import { sendResendMail } from '../../lib/resend-mail.js';
 import { SMSGATE_API, SMSGATE_IS_PUBLIC_CLOUD } from '../../lib/sms-gate.js';
 import { syncAcceptedQuoteStage, syncRejectedQuoteStageForTable, verifyCustomerAcceptedQuote } from '../../lib/ghl-smoke-alarm-stage.js';
@@ -1698,7 +1699,8 @@ export default async function handler(req, res) {
     const esc = (s) => String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const defaultEmailBody = 'Thank you for the opportunity to provide a quotation for your heat pump hot water system upgrade. The price shown below includes the applicable STC and Victorian Energy Upgrades discounts, with any Solar Victoria rebate shown separately. Eligibility, final system requirements and installation scope will be confirmed on site by a licensed installer.';
-    const emailBodyHtml = esc(String(email_body || '').trim() || defaultEmailBody).replace(/\r?\n/g, '<br>');
+    const reminderCopy = is_reminder ? quoteReminderCopy(body, 'VIC hot water') : null;
+    const emailBodyHtml = esc(reminderCopy ? reminderCopy.detail : (String(email_body || '').trim() || defaultEmailBody)).replace(/\r?\n/g, '<br>');
 
     // ── Per-model brochure map. Add entries as brochure PDFs are uploaded to
     //    /assets/hotwater/. Only mapped + reachable files are attached, so a
@@ -1785,7 +1787,7 @@ export default async function handler(req, res) {
 
     <!-- Intro -->
     <tr><td style="padding:14px 32px 4px;font-family:${FONT};">
-      ${is_reminder ? `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:14px;background:#fbf6e9;border-left:3px solid #b08d2e;border-radius:0 4px 4px 0;"><tr><td style="padding:11px 14px;font-size:13px;color:#5a4a1e;line-height:1.55;"><strong style="color:#141c2e;">Just following up</strong> on the quote below — we'd be glad to help you make the switch.</td></tr></table>` : ''}
+      ${is_reminder ? `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:14px;background:#fbf6e9;border-left:3px solid #b08d2e;border-radius:0 4px 4px 0;"><tr><td style="padding:11px 14px;font-size:13px;color:#5a4a1e;line-height:1.55;"><strong style="color:#141c2e;">${esc(reminderCopy.heading)}</strong><br>${esc(reminderCopy.intro)}</td></tr></table>` : ''}
       <p style="margin:0;font-size:14px;color:#3d4658;line-height:1.65;">${emailBodyHtml}</p>
     </td></tr>
 
@@ -1882,7 +1884,7 @@ ${notesHtml}
 
     // Reminders go only to the customer; new quotes BCC info@ only.
     const hwsBcc = ['info@goldsure.com.au'];
-    const hwsSubject = is_reminder ? 'Reminder: Your Hot Water System Quote – Goldsure' : 'Your Hot Water System Quote – Goldsure';
+    const hwsSubject = is_reminder ? reminderCopy.subject : 'Your Hot Water System Quote – Goldsure';
 
     // ── Send via Hostinger (from info@goldsure.com.au); fall back to Resend so a
     //    provider hiccup never loses a quote. ──
@@ -2278,7 +2280,8 @@ ${notesHtml}
     const esc = (s) => String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const defaultEmailBody = 'Thank you for the opportunity to provide a quotation for your air conditioning upgrade. The price shown below includes the applicable Victorian Energy Upgrades (VEU) discount. Eligibility, final system requirements and installation scope will be confirmed on site by a licensed installer.';
-    const emailBodyHtml = esc(String(email_body || '').trim() || defaultEmailBody).replace(/\r?\n/g, '<br>');
+    const reminderCopy = is_reminder ? quoteReminderCopy(body, 'air conditioning') : null;
+    const emailBodyHtml = esc(reminderCopy ? reminderCopy.detail : (String(email_body || '').trim() || defaultEmailBody)).replace(/\r?\n/g, '<br>');
 
     const SITE = 'https://portal.goldsure.com.au';
     const BROCHURES = {
@@ -2319,7 +2322,7 @@ ${notesHtml}
       </tr></table>
     </td></tr>
     <tr><td style="padding:14px 32px 4px;font-family:${FONT};">
-      ${is_reminder ? `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:14px;background:#fbf6e9;border-left:3px solid #b08d2e;border-radius:0 4px 4px 0;"><tr><td style="padding:11px 14px;font-size:13px;color:#5a4a1e;line-height:1.55;"><strong style="color:#141c2e;">Just following up</strong> on the quote below.</td></tr></table>` : ''}
+      ${is_reminder ? `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom:14px;background:#fbf6e9;border-left:3px solid #b08d2e;border-radius:0 4px 4px 0;"><tr><td style="padding:11px 14px;font-size:13px;color:#5a4a1e;line-height:1.55;"><strong style="color:#141c2e;">${esc(reminderCopy.heading)}</strong><br>${esc(reminderCopy.intro)}</td></tr></table>` : ''}
       <p style="margin:0;font-size:14px;color:#3d4658;line-height:1.65;">${emailBodyHtml}</p>
     </td></tr>
     <tr><td style="padding:18px 32px 0;">
@@ -2378,7 +2381,7 @@ ${notesHtml}
 
     // Reminders go only to the customer; new quotes BCC info@ only.
     const acBcc = ['info@goldsure.com.au'];
-    const acSubject = is_reminder ? 'Reminder: Your Air Conditioning Quote – Goldsure' : 'Your Air Conditioning Quote – Goldsure';
+    const acSubject = is_reminder ? reminderCopy.subject : 'Your Air Conditioning Quote – Goldsure';
 
     // Send via Hostinger (from info@); fall back to Resend so a quote is never lost.
     let emailSuccess = false;

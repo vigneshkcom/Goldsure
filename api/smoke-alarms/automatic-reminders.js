@@ -1,12 +1,13 @@
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
 import { DIGEST_RECIPIENTS } from '../../lib/portal-agents.js';
+import { QUOTE_REMINDER_DAYS, dueQuoteReminderDay } from '../../lib/quote-reminders.js';
 
 export const config = { maxDuration: 300 };
 
 const DAY_MS = 86400000;
-const REMINDER_DAYS = [7, 14, 20];
-const NSW_REMINDER_DAYS = [7, 14];
-const VIC_REMINDER_DAYS = [7, 14];
+const REMINDER_DAYS = QUOTE_REMINDER_DAYS;
+const NSW_REMINDER_DAYS = QUOTE_REMINDER_DAYS;
+const VIC_REMINDER_DAYS = QUOTE_REMINDER_DAYS;
 // Only quotes sent after the user approved automation are eligible. Existing
 // quotes must never be reminded or expired by this job.
 const AUTOMATION_START = new Date('2026-08-24T06:20:32.673Z');
@@ -216,15 +217,10 @@ async function runService({ table, reminderDays, automationStart, sendPath, acti
     const ageDays = (now.getTime() - issued.getTime()) / DAY_MS;
     if (ageDays >= 21) { expired.push(quote); continue; }
 
+    const dueDay = dueQuoteReminderDay(quote, now);
+    if (!dueDay || !reminderDays.includes(dueDay)) continue;
     const reminderCount = Math.max(0, parseInt(quote.reminder_count, 10) || 0);
-    if (reminderCount >= reminderDays.length) continue;
-    const dueDay = reminderDays[reminderCount];
-    if (ageDays < dueDay) continue;
-
-    const lastReminder = parseQuoteDate(quote.last_reminder_sent_at);
-    const previousDueDay = reminderCount === 0 ? 0 : reminderDays[reminderCount - 1];
-    if (lastReminder && (now.getTime() - lastReminder.getTime()) / DAY_MS < dueDay - previousDueDay) continue;
-    if (quote.quote_token && quote.customer_email) due.push({ quote, reminderNumber: reminderCount + 1 });
+    if (quote.quote_token && quote.customer_email) due.push({ quote, reminderNumber: reminderCount + 1, reminderDay: dueDay });
   }
 
   const expiryResults = await runInBatches(expired, 10, async quote => {
@@ -235,13 +231,13 @@ async function runService({ table, reminderDays, automationStart, sendPath, acti
   });
 
   const ghlCheck = await filterDueByGhl({ due, ghlPipeline, ghlEndpoint, origin });
-  const reminderResults = await runInBatches(ghlCheck.eligible, 4, async ({ quote, reminderNumber }) => {
+  const reminderResults = await runInBatches(ghlCheck.eligible, 4, async ({ quote, reminderNumber, reminderDay }) => {
     const claimedAt = new Date().toISOString();
     try {
       if (!await claimReminder(supabaseUrl, serviceKey, table, quote, reminderNumber, claimedAt)) return { state: 'duplicate' };
       const response = await fetch(`${origin}${sendPath}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...quote, ...(action ? { action } : {}), ...(isNsw || action ? { is_reminder: true } : {}), send_sms: false }),
+        body: JSON.stringify({ ...quote, reminder_day: reminderDay, ...(action ? { action } : {}), ...(isNsw || action ? { is_reminder: true } : {}), send_sms: false }),
       });
       if (!response.ok) {
         await releaseReminderClaim(supabaseUrl, serviceKey, table, quote, reminderNumber);
