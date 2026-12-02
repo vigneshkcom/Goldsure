@@ -74,3 +74,11 @@ test('all quote trackers expose the three-step duplicate cleanup controls', asyn
     assert.match(html, /duplicateAnalysis\.deleteIds\.has/);
   }
 });
+
+test('intentional additional-property quotes are not grouped with the original property',()=>{
+ const original={...base,id:'property-one',sent_at:'2026-10-01T01:00:00Z'};
+ const second={...original,id:'property-two',customer_address:'2 Example Street, Richmond VIC 3121',source_quote_token:'original-token'};
+ assert.equal(analyseDuplicates([original,second]).groupIds.size,0);
+ const duplicate={...second,id:'property-two-copy',sent_at:'2026-10-01T01:01:00Z'};
+ assert.deepEqual([...analyseDuplicates([original,second,duplicate]).groupIds].sort(),['property-two','property-two-copy']);
+});

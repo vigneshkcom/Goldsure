@@ -1254,7 +1254,7 @@ async function confirmReminder(){
           <input class="rm-textarea" id="quoteUpdateAddress" type="text" autocomplete="off" placeholder="Start typing a Queensland address" oninput="onQuoteUpdateAddressInput()">
         </label>
         <p class="rm-line" id="quoteUpdateAddressHelp">Choose a changed address from the Google suggestions.</p>
-        <p class="rm-line">Update this customer’s existing quote. Their quote link stays the same.</p>
+        <p class="rm-line" id="quoteUpdateExplanation">Update this customer’s existing quote. Their quote link stays the same.</p>
         <label class="rm-line" style="display:block">Smoke alarms
           <input class="rm-textarea" id="quoteUpdateAlarms" type="number" min="1" max="100" step="1" required oninput="previewQuoteUpdate()">
         </label>
@@ -1268,7 +1268,7 @@ async function confirmReminder(){
           <input class="rm-textarea" id="quoteUpdateDiscount" type="number" min="0" step="0.01" required oninput="previewQuoteUpdate()">
         </label>
         <p class="rm-line"><strong id="quoteUpdateTotal"></strong></p>
-        <label class="rm-check"><input type="checkbox" id="quoteUpdateSms" checked>Also send an SMS with the updated quote link</label>
+        <label class="rm-check"><input type="checkbox" id="quoteUpdateSms" checked>Also send an SMS with the quote link</label>
         <p id="quoteUpdateError" role="alert" style="color:#b42318"></p>
       </div>
       <div class="rm-foot"><button type="button" class="rm-btn-cancel" onclick="closeQuoteUpdate()">Cancel</button><button class="rm-btn-send" id="quoteUpdateSend" type="submit">Update &amp; send quote</button></div>
@@ -1277,6 +1277,7 @@ async function confirmReminder(){
 </div>
 <script>
 let updatingQuoteId=null;
+let quoteForAnotherProperty=false;
 let quoteUpdateAddressOriginal='', quoteUpdateAddressSelected='';
 let quoteUpdateAutocomplete=null, quoteUpdateMapsLoading=false;
 function normaliseQuoteUpdateAddress(value) {
@@ -1333,18 +1334,23 @@ function canUpdateQuote(q) {
   return !!q.quote_token && !q.accepted_at && !q.booking_fee_paid_at && q.status!=='installed';
 }
 function renderQuoteUpdate(q) {
-  if(!canUpdateQuote(q))return '';
-  return '<div style="margin-top:6px"><button class="reminder-btn" onclick="openQuoteUpdate(\''+q.id+'\')">Update & send quote</button></div>';
+  if(!q.quote_token)return '';
+  const update=canUpdateQuote(q)?'<div style="margin-top:6px"><button class="reminder-btn" onclick="openQuoteUpdate(\''+q.id+'\')">Update & send quote</button></div>':'';
+  return update+'<div style="margin-top:6px"><button class="reminder-btn" onclick="openQuoteUpdate(\''+q.id+'\',true)">Quote another property</button></div>';
 }
-function openQuoteUpdate(id) {
+function openQuoteUpdate(id,anotherProperty=false) {
   const q=allQuotes.find(item=>String(item.id)===String(id));
-  if(!q || !canUpdateQuote(q)){showToast('This quote cannot be overwritten after customer acceptance or payment.');return;}
+  if(!q || !q.quote_token || (!anotherProperty && !canUpdateQuote(q))){showToast('This quote cannot be overwritten after customer acceptance or payment.');return;}
   updatingQuoteId=id;
-  document.getElementById('quoteUpdateCustomer').textContent='Edit customer details and quote items below.';
+  quoteForAnotherProperty=anotherProperty;
+  document.getElementById('quoteUpdateHeading').textContent=anotherProperty?'Quote another property':'Update quote';
+  document.getElementById('quoteUpdateExplanation').textContent=anotherProperty?'A separate quote number and link will be created. The original property quote stays unchanged.':'Update this customer’s existing quote. Their quote link stays the same.';
+  document.getElementById('quoteUpdateCustomer').textContent=anotherProperty?'Enter the other property address and its quote items below.':'Edit customer details and quote items below.';
+  ['quoteUpdateName','quoteUpdateEmail','quoteUpdatePhone'].forEach(field=>document.getElementById(field).readOnly=anotherProperty);
   document.getElementById('quoteUpdateName').value=q.customer_name||'';
   document.getElementById('quoteUpdateEmail').value=q.customer_email||'';
   document.getElementById('quoteUpdatePhone').value=q.customer_phone||'';
-  document.getElementById('quoteUpdateAddress').value=q.customer_address||'';
+  document.getElementById('quoteUpdateAddress').value=anotherProperty?'':q.customer_address||'';
   quoteUpdateAddressOriginal=normaliseQuoteUpdateAddress(q.customer_address);
   quoteUpdateAddressSelected='';
   document.getElementById('quoteUpdateAddressHelp').textContent='Choose a changed address from the Google suggestions.';
@@ -1352,14 +1358,15 @@ function openQuoteUpdate(id) {
   const install=q.service_type==='Installation Quote';
   const unit=Number(q.alarm_unit_price)>98.005?109:98;
   const base=install?Number(q.alarm_qty)*unit+Number(q.ctrl_qty||0)*49+33:131;
-  document.getElementById('quoteUpdateAlarms').value=install?Number(q.alarm_qty):1;
-  document.getElementById('quoteUpdateControllers').value=Number(q.ctrl_qty||0);
-  document.getElementById('quoteUpdateCeiling').value=unit===109?'concrete':'normal';
-  document.getElementById('quoteUpdateDiscount').value=Math.max(0,Math.round((base-Number(q.grand_total_numeric??q.grand_total))*100)/100);
+  document.getElementById('quoteUpdateAlarms').value=anotherProperty&&install?'':install?Number(q.alarm_qty):1;
+  document.getElementById('quoteUpdateControllers').value=anotherProperty?0:Number(q.ctrl_qty||0);
+  document.getElementById('quoteUpdateCeiling').value=!anotherProperty&&unit===109?'concrete':'normal';
+  document.getElementById('quoteUpdateDiscount').value=anotherProperty?0:Math.max(0,Math.round((base-Number(q.grand_total_numeric??q.grand_total))*100)/100);
   ['quoteUpdateAlarms','quoteUpdateControllers','quoteUpdateCeiling'].forEach(field=>document.getElementById(field).disabled=!install);
   document.getElementById('quoteUpdateSms').checked=Boolean(q.customer_phone);
   document.getElementById('quoteUpdateError').textContent='';
   document.getElementById('quoteUpdateSend').disabled=false;
+  document.getElementById('quoteUpdateSend').textContent=anotherProperty?'Send new property quote':'Update & send quote';
   previewQuoteUpdate();
   document.getElementById('quoteUpdateModal').classList.add('open');
 }
@@ -1377,7 +1384,7 @@ function quoteUpdateValues() {
 }
 function previewQuoteUpdate() {
   const values=quoteUpdateValues();if(!values)return;
-  document.getElementById('quoteUpdateTotal').textContent='Updated total (incl. GST): '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(values.total);
+  document.getElementById('quoteUpdateTotal').textContent='Quote total (incl. GST): '+new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(values.total);
   document.getElementById('quoteUpdateDiscount').max=values.base;
 }
 function closeQuoteUpdate() {
@@ -1388,7 +1395,8 @@ async function sendUpdatedQuote(event) {
   event.preventDefault();
   const values=quoteUpdateValues();if(!values)return;
   const {q,install,qty,ctrl,ceiling,discount,base}=values;
-  if(!canUpdateQuote(q))return;
+  const anotherProperty=quoteForAnotherProperty;
+  if(!anotherProperty&&!canUpdateQuote(q))return;
   if((install&&(!Number.isInteger(qty)||qty<1||qty>100))||!Number.isInteger(ctrl)||ctrl<0||ctrl>100||!Number.isFinite(discount)||discount<0||discount>base){
     document.getElementById('quoteUpdateError').textContent='Check the quantities and discount.';return;
   }
@@ -1399,16 +1407,22 @@ async function sendUpdatedQuote(event) {
   if(!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||phone.replace(/\D/g,'').length<8){
     document.getElementById('quoteUpdateError').textContent='Enter a customer name, valid email and phone number.';return;
   }
+  if(anotherProperty&&(!address||address!==quoteUpdateAddressSelected)){
+    document.getElementById('quoteUpdateError').textContent='Choose the other property address from the Google suggestions.';return;
+  }
+  if(anotherProperty&&address.toLowerCase()===quoteUpdateAddressOriginal.toLowerCase()){
+    document.getElementById('quoteUpdateError').textContent='Enter a different property address. Use Update & send quote for the original property.';return;
+  }
   if(address && address!==quoteUpdateAddressOriginal && address!==quoteUpdateAddressSelected){
     document.getElementById('quoteUpdateError').textContent='Choose the changed address from the Google suggestions.';return;
   }
   const button=document.getElementById('quoteUpdateSend');
-  button.disabled=true;button.textContent='Sending updated quote…';
+  button.disabled=true;button.textContent=anotherProperty?'Sending new property quote…':'Sending updated quote…';
   try {
     const response=await fetch('/api/smoke-alarms/send',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
-        update_quote_token:q.quote_token,expected_revision:q.quote_revision||1,
+        ...(anotherProperty?{source_quote_token:q.quote_token}:{update_quote_token:q.quote_token,expected_revision:q.quote_revision||1}),
         customer_name:name,to_email:email,customer_phone:phone,
         customer_address:address,customer_type:q.customer_type,agent_name:window.GoldsureQuoteSession?.get()||q.agent_name,
         service_type:q.service_type,ceiling_type:ceiling,alarm_qty:qty,ctrl_qty:ctrl,
@@ -1419,13 +1433,13 @@ async function sendUpdatedQuote(event) {
     });
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'The updated quote could not be sent.');
-    Object.assign(q,data.quote);
+    if(anotherProperty)allQuotes.unshift(data.quote);else Object.assign(q,data.quote);
     document.getElementById('quoteUpdateModal').classList.remove('open');updatingQuoteId=null;
     renderKPIs();applyFilters();
-    showToast(data.sms_sent?'Updated quote emailed and SMS sent.':'Updated quote emailed.');
+    showToast(anotherProperty?(data.sms_sent?'New property quote emailed and SMS sent.':'New property quote emailed.'):(data.sms_sent?'Updated quote emailed and SMS sent.':'Updated quote emailed.'));
   }catch(error){
     document.getElementById('quoteUpdateError').textContent=error.message;
-  }finally{button.disabled=false;button.textContent='Update & send quote';}
+  }finally{button.disabled=false;button.textContent=anotherProperty?'Send new property quote':'Update & send quote';}
 }
 </script>
 

@@ -1,4 +1,4 @@
-import { parseAcceptedPropertyAddress } from '../../lib/dataforce-smoke-quote.js';
+import { parseAcceptedPropertyAddress, splitDataforceStreet } from '../../lib/dataforce-smoke-quote.js';
 import { reserveSmokeStaffQuote, quoteClaimError, markSmokeQuoteDelivery, loadSmokeQuoteForUpdate, quoteTrackerUrl } from '../../lib/smoke-quote-guard.js';
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
 import { sendResendMail } from '../../lib/resend-mail.js';
@@ -13,6 +13,22 @@ export default async function handler(req, res) {
 
   req.body = req.body || {};
   const updateToken = req.body.update_quote_token || null;
+  const sourceToken = req.body.source_quote_token || null;
+  if (sourceToken && updateToken) return res.status(400).json({ error: 'Choose either an existing quote update or another property.' });
+  if (sourceToken) {
+    try {
+      const source = await loadSmokeQuoteForUpdate(sourceToken);
+      if (!source) return res.status(404).json({ error: 'The original quote was not found. Refresh Quote Tracker.' });
+      const address = parseAcceptedPropertyAddress(req.body.customer_address);
+      if (!address || !/^4\d{3}$/.test(address.postcode) || !splitDataforceStreet(address.street).streetNo) {
+        return res.status(400).json({ error: 'Choose the complete Queensland address for the other property from Google suggestions.' });
+      }
+      req.body = { ...req.body, quote_token: undefined,
+        customer_name: source.customer_name, customer_phone: source.customer_phone,
+        to_email: source.customer_email, customer_type: source.customer_type,
+        service_type: source.service_type, customer_address: address.formatted };
+    } catch (error) { return res.status(503).json({ error: error.message }); }
+  }
   if (updateToken) {
     try {
       const saved = await loadSmokeQuoteForUpdate(updateToken);
@@ -132,7 +148,7 @@ export default async function handler(req, res) {
   let savedQuote;
   try {
     const claimed = await reserveSmokeStaffQuote({
-      quote_token: token, customer_name, customer_email: to_email, customer_phone,
+      quote_token: token, ...(sourceToken ? { source_quote_token: sourceToken } : {}), customer_name, customer_email: to_email, customer_phone,
       customer_address: customer_address || null, customer_type: normalizedCustomerType,
       agent_name: agent_name || null, service_type, alarm_qty: alarmQtyNumeric,
       alarm_total: isInstall ? alarmBaseNumeric + ceilingTotalNumeric : null,
@@ -527,6 +543,8 @@ export default async function handler(req, res) {
             updateToken ? 'Updated smoke alarm quote sent' : 'Smoke alarm quote sent',
             `Quote number: ${quoteNumber}`,
             `Quote type: ${service_type || 'Smoke Alarm Quote'}`,
+            `Property address: ${customer_address || 'Not provided'}`,
+            ...(sourceToken ? ['Additional property quote. Original quote retained.'] : []),
             `Ceiling type: ${isInstall ? (hasConcreteCeiling ? 'Concrete (+$11 inc GST per alarm)' : 'Normal') : 'Not applicable'}`,
             `Quote total (incl. GST): ${quotedGrandTotal}`,
             `Sent by: ${agent_name || 'Goldsure'}`,

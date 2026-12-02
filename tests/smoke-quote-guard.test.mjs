@@ -158,3 +158,53 @@ test('an updated quote SMS goes to the edited phone number',async()=>{
   assert.deepEqual(sms.phoneNumbers,['+61499887766']);
  });
 });
+
+test('another property uses the stored customer, a fresh token and the new address before any delivery',async()=>{
+ let claim;const sent=[];
+ const stored={...body(),customer_email:'stored@example.com',customer_name:'Original Customer',customer_address:'1 Example Street, Brisbane QLD 4000',accepted_at:'2026-11-01T00:00:00Z',booking_fee_paid_at:'2026-11-01T00:00:00Z',status:'accepted'};
+ await run(async(url,init={})=>{
+  if(url.includes('/quote_emails?')&&init.method!=='PATCH')return json([stored]);
+  if(url.endsWith('/rpc/reserve_smoke_staff_quote')){
+   claim=JSON.parse(init.body);
+   return json({ok:true,quote:{...claim.p_quote,id:2,quote_revision:1}});
+  }
+  if(url.endsWith('.pdf'))return json({},404);
+  if(url.includes('api.mail.hostinger.com')){sent.push(JSON.parse(init.body));return json({});}
+  if(init.method==='PATCH')return new Response(null,{status:204});
+  throw Error('Unexpected request '+url);
+ },async()=>{
+  const res=response();await handler({method:'POST',body:{...body(),source_quote_token:token,customer_address:'2 Example Street, Brisbane QLD 4000',to_email:'untrusted@example.com',customer_phone:'0499999999'}},res);
+  assert.equal(res.statusCode,200);
+  assert.notEqual(claim.p_quote.quote_token,token);
+  assert.equal(claim.p_quote.source_quote_token,token);
+  assert.equal(claim.p_quote.customer_email,'stored@example.com');
+  assert.equal(claim.p_quote.customer_phone,'0412345678');
+  assert.equal(claim.p_quote.customer_address,'2 Example Street, Brisbane QLD 4000');
+  assert.equal(claim.p_update_token,null);
+  assert.equal(res.body.updated,false);
+  assert.equal(res.body.quote.source_quote_token,token);
+  assert.ok(sent.some(mail=>mail.to?.includes('stored@example.com')));
+  assert.ok(sent.every(mail=>!mail.to?.includes('untrusted@example.com')));
+ });
+});
+test('another property duplicate is stopped before email or SMS',async()=>{
+ const calls=[];
+ await run(async(url,init={})=>{
+  calls.push(url);
+  if(url.includes('/quote_emails?'))return json([{...body(),customer_email:'test@example.com'}]);
+  if(url.includes('/rpc/'))return json({ok:false,code:'CUSTOMER_ALREADY_HAS_QUOTE',duplicate:{quote_token:'second-property-existing'}});
+  throw Error('Unexpected delivery '+url);
+ },async()=>{
+  const res=response();await handler({method:'POST',body:{...body(),source_quote_token:token,customer_address:'2 Example Street, Brisbane QLD 4000'}},res);
+  assert.equal(res.statusCode,409);assert.equal(calls.length,2);assert.match(res.body.tracker_url,/second-property-existing$/);
+ });
+});
+for(const address of ['', '16 Example Street, Sydney NSW 2000','Example Street, Brisbane QLD 4000']){
+ test('another property rejects incomplete or non-QLD address '+address,async()=>{
+  let calls=0;
+  await run(async()=>{calls++;return json([{...body(),customer_email:'test@example.com'}]);},async()=>{
+   const res=response();await handler({method:'POST',body:{...body(),source_quote_token:token,customer_address:address}},res);
+   assert.equal(res.statusCode,400);assert.equal(calls,1);
+  });
+ });
+}

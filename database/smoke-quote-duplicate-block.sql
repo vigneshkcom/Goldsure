@@ -1,4 +1,6 @@
--- One staff quote per normalised email OR phone. Existing records are retained.
+-- Duplicate protection by customer, with an explicit path for another property.
+-- Existing quotes, links, revisions and payment history are retained.
+alter table public.quote_emails add column if not exists source_quote_token text;
 alter table public.quote_emails add column if not exists quote_revision integer not null default 1;
 alter table public.quote_emails add column if not exists quote_delivery_status text;
 create table if not exists public.smoke_quote_revisions (
@@ -38,11 +40,37 @@ returns jsonb language sql stable security invoker set search_path='' as $$
  order by q.booking_fee_paid_at desc nulls last,q.accepted_at desc nulls last,q.sent_at desc nulls last,q.id desc
  limit 1;
 $$;
+create or replace function public.smoke_quote_address_key(value text)
+returns text language plpgsql immutable security invoker set search_path='' as $$
+declare
+ v text:=lower(btrim(coalesce(value,'')));
+ v_long text;
+ v_short text;
+begin
+ v:=regexp_replace(v,',?\s+australia\s*$','','i');
+ v:=regexp_replace(v,'\mqueensland\M','qld','g');
+ v:=regexp_replace(v,'^\s*(unit|apartment|apt)\s*','','i');
+ for v_long,v_short in select * from (values
+   ('street','st'),('road','rd'),('avenue','ave'),('drive','dr'),('court','ct'),
+   ('crescent','cres'),('place','pl'),('parade','pde'),('circuit','cct'),
+   ('highway','hwy'),('terrace','tce'),('boulevard','blvd'),('close','cl')
+ ) as types(long_name,short_name) loop
+   v:=regexp_replace(v,'\m'||v_long||'\M',v_short,'g');
+ end loop;
+ return regexp_replace(v,'[^a-z0-9/-]','','g');
+end;
+$$;
+revoke all on function public.smoke_quote_address_key(text) from public,anon,authenticated;
+grant execute on function public.smoke_quote_address_key(text) to service_role;
+
 create or replace function public.reserve_smoke_staff_quote(p_quote jsonb,p_update_token text default null,p_expected_revision integer default null)
 returns jsonb language plpgsql volatile security invoker set search_path='' as $$
 declare
  v_email text:=public.smoke_quote_email_key(p_quote->>'customer_email');
  v_phone text:=public.smoke_quote_phone_key(p_quote->>'customer_phone');
+ v_source_token text:=nullif(btrim(p_quote->>'source_quote_token'),'');
+ v_source public.quote_emails%rowtype;
+ v_address text:=public.smoke_quote_address_key(p_quote->>'customer_address');
  v_lock text;
  v_match jsonb;
  v_existing public.quote_emails%rowtype;
@@ -56,18 +84,37 @@ begin
    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('smoke-quote:'||v_lock,0));
  end loop;
  if p_update_token is null then
-   v_match:=public.find_smoke_customer_quote(v_email,v_phone);
+   if v_source_token is null then
+     v_match:=public.find_smoke_customer_quote(v_email,v_phone);
+   else
+     select * into v_source from public.quote_emails where quote_token=v_source_token;
+     if not found then return jsonb_build_object('ok',false,'code','SOURCE_QUOTE_NOT_FOUND'); end if;
+     if v_email<>public.smoke_quote_email_key(v_source.customer_email)
+        or v_phone<>public.smoke_quote_phone_key(v_source.customer_phone) then
+       return jsonb_build_object('ok',false,'code','CUSTOMER_MISMATCH');
+     end if;
+     if v_address='' then
+       return jsonb_build_object('ok',false,'code','PROPERTY_ADDRESS_REQUIRED');
+     end if;
+     -- Customer locks above serialize parallel sends for a second property.
+     select jsonb_build_object('id',q.id,'quote_token',q.quote_token,'customer_name',q.customer_name)
+       into v_match from public.quote_emails q
+       where (public.smoke_quote_email_key(q.customer_email)=v_email
+          or public.smoke_quote_phone_key(q.customer_phone)=v_phone)
+         and public.smoke_quote_address_key(q.customer_address)=v_address
+       order by q.sent_at desc nulls last,q.id desc limit 1;
+   end if;
    if v_match is null then
      select jsonb_build_object('id',id,'quote_token',quote_token,'customer_name',customer_name) into v_match
      from public.quote_emails where quote_token=p_quote->>'quote_token' limit 1;
    end if;
    if v_match is not null then return jsonb_build_object('ok',false,'code','CUSTOMER_ALREADY_HAS_QUOTE','duplicate',v_match); end if;
    insert into public.quote_emails (
-     quote_token,customer_name,customer_email,customer_phone,customer_address,customer_type,agent_name,service_type,
+     quote_token,source_quote_token,customer_name,customer_email,customer_phone,customer_address,customer_type,agent_name,service_type,
      alarm_qty,alarm_total,alarm_unit_price,ctrl_qty,ctrl_total,fee_label,fee_amount,grand_total,grand_total_numeric,
      status,accepted,sent_at,quote_revision,quote_delivery_status
    ) values (
-     p_quote->>'quote_token',p_quote->>'customer_name',v_email,p_quote->>'customer_phone',p_quote->>'customer_address',
+     p_quote->>'quote_token',v_source_token,p_quote->>'customer_name',v_email,p_quote->>'customer_phone',p_quote->>'customer_address',
      p_quote->>'customer_type',p_quote->>'agent_name',p_quote->>'service_type',
      (p_quote->>'alarm_qty')::integer,(p_quote->>'alarm_total')::numeric,(p_quote->>'alarm_unit_price')::numeric,
      (p_quote->>'ctrl_qty')::integer,(p_quote->>'ctrl_total')::numeric,p_quote->>'fee_label',(p_quote->>'fee_amount')::numeric,
@@ -95,6 +142,9 @@ begin
          and public.smoke_quote_email_key(customer_email)=v_email)
        or (v_phone<>public.smoke_quote_phone_key(v_existing.customer_phone)
          and public.smoke_quote_phone_key(customer_phone)=v_phone)
+       or (v_address<>'' and v_address<>public.smoke_quote_address_key(v_existing.customer_address)
+         and public.smoke_quote_address_key(customer_address)=v_address
+         and (public.smoke_quote_email_key(customer_email)=v_email or public.smoke_quote_phone_key(customer_phone)=v_phone))
      )
      order by sent_at desc nulls last,id desc limit 1;
    if v_match is not null then

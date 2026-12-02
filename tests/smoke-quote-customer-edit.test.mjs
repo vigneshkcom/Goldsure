@@ -5,12 +5,12 @@ import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../smoke-alarms/quote-tracker.html',import.meta.url),'utf8');
 const script=source.slice(source.indexOf('let updatingQuoteId=null;'),source.indexOf('</script>',source.indexOf('let updatingQuoteId=null;')));
 const part=(type,long_name,short_name=long_name)=>({types:[type],long_name,short_name});
-function setup(){
+function setup(overrides={}){
  const elements=new Map(); const get=id=>{
   if(!elements.has(id))elements.set(id,{value:'',textContent:'',checked:false,disabled:false,style:{},classList:{add(){},remove(){}}});
   return elements.get(id);
  };
- const quote={id:1,quote_token:'same-quote-token',quote_revision:3,customer_name:'Old Name',customer_email:'old@example.com',customer_phone:'0412345678',customer_address:'12 Example Street, Brisbane QLD 4000',service_type:'Installation Quote',alarm_qty:4,alarm_unit_price:98,ctrl_qty:0,grand_total_numeric:425,status:'sent'};
+ const quote={id:1,quote_token:'same-quote-token',quote_revision:3,customer_name:'Old Name',customer_email:'old@example.com',customer_phone:'0412345678',customer_address:'12 Example Street, Brisbane QLD 4000',service_type:'Installation Quote',alarm_qty:4,alarm_unit_price:98,ctrl_qty:0,grand_total_numeric:425,status:'sent',...overrides};
  let place,callback;const sent=[];
  const google={maps:{places:{Autocomplete:class{addListener(event,fn){callback=fn;}getPlace(){return place;}}}}};
  const ctx=vm.createContext({
@@ -57,4 +57,42 @@ test('unchanged legacy address can be retained while correcting contact details'
  await ctx.sendUpdatedQuote({preventDefault(){}});
  assert.equal(sent.length,1);
  assert.equal(sent[0].body.customer_address,'12 Example Street, Brisbane QLD 4000');
+});
+
+test('another property can be quoted from an accepted quote without changing the original',async()=>{
+ const {ctx,get,quote,sent,select}=setup({accepted_at:'2026-11-01T00:00:00Z',booking_fee_paid_at:'2026-11-01T00:00:00Z',status:'accepted'});
+ const before=JSON.stringify(quote);
+ ctx.openQuoteUpdate('1',true);
+ assert.equal(get('quoteUpdateHeading').textContent,'Quote another property');
+ assert.equal(get('quoteUpdateAddress').value,'');
+ assert.equal(get('quoteUpdateAlarms').value,'');
+ assert.equal(get('quoteUpdateDiscount').value,0);
+ assert.equal(get('quoteUpdateEmail').value,'old@example.com');
+ assert.equal(get('quoteUpdateEmail').readOnly,true);
+ get('quoteUpdateAlarms').value='6';select(complete);
+ await ctx.sendUpdatedQuote({preventDefault(){}});
+ assert.equal(sent.length,1);
+ assert.equal(sent[0].body.source_quote_token,'same-quote-token');
+ assert.equal(sent[0].body.update_quote_token,undefined);
+ assert.equal(sent[0].body.expected_revision,undefined);
+ assert.equal(sent[0].body.customer_address,'3/16 Moogerah Blvd, Redbank Plains QLD 4301');
+ assert.equal(sent[0].body.alarm_qty,6);
+ assert.equal(JSON.stringify(quote),before);
+ assert.equal(ctx.allQuotes.length,2);
+});
+test('another property requires a Google-selected address and new quantities',async()=>{
+ const {ctx,get,sent}=setup();
+ ctx.openQuoteUpdate('1',true);
+ await ctx.sendUpdatedQuote({preventDefault(){}});
+ assert.equal(sent.length,0);
+ get('quoteUpdateAlarms').value='5';
+ get('quoteUpdateAddress').value='2 Example Street, Brisbane QLD 4000';
+ await ctx.sendUpdatedQuote({preventDefault(){}});
+ assert.equal(sent.length,0);assert.match(get('quoteUpdateError').textContent,/Google/);
+});
+test('another property action remains visible after customer acceptance',()=>{
+ const {ctx,quote}=setup({accepted_at:'2026-11-01T00:00:00Z',status:'accepted'});
+ const html=ctx.renderQuoteUpdate(quote);
+ assert.match(html,/Quote another property/);
+ assert.doesNotMatch(html,/>Update & send quote</);
 });

@@ -58,4 +58,52 @@ begin
  if result->>'code'<>'QUOTE_LOCKED' then raise exception 'Accepted quote overwritten';end if;
 end;
 $test$;
+
+do $property$
+declare
+ email text:='multi-property-'||gen_random_uuid()::text||'@example.invalid';
+ phone text:='97'||floor(random()*1000000000000)::bigint::text;
+ token text:='multi-property-'||gen_random_uuid()::text;
+ q jsonb;
+ result jsonb;
+ first_snapshot jsonb;
+begin
+ q:=jsonb_build_object('quote_token',token,'customer_name','Multi Property Verification','customer_email',email,
+   'customer_phone',phone,'customer_address','1 Example Street, Brisbane QLD 4000','customer_type','digital',
+   'service_type','Installation Quote','alarm_qty',4,'alarm_unit_price',98,'alarm_total',392,
+   'ctrl_qty',0,'ctrl_total',0,'fee_label','Booking Fee','fee_amount',33,'grand_total','425.00','grand_total_numeric',425);
+ result:=public.reserve_smoke_staff_quote(q);
+ if not(result->>'ok')::boolean then raise exception 'First property failed: %',result;end if;
+ update public.quote_emails set accepted=true,accepted_at=now(),booking_fee_paid_at=now(),booking_fee_amount=33,status='accepted' where quote_token=token;
+ select to_jsonb(t) into first_snapshot from public.quote_emails t where quote_token=token;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-2','source_quote_token',token,'customer_address','2 Example Street, Brisbane QLD 4000'));
+ if not(result->>'ok')::boolean or result->'quote'->>'source_quote_token'<>token or result->'quote'->>'quote_token'<>token||'-2'
+   or (result->'quote'->>'accepted')::boolean or result->'quote'->>'booking_fee_paid_at' is not null
+ then raise exception 'Separate second property failed: %',result;end if;
+ if (select to_jsonb(t) from public.quote_emails t where quote_token=token)<>first_snapshot then raise exception 'Original accepted property changed';end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-duplicate','source_quote_token',token,'customer_address','2 EXAMPLE ST, Brisbane Queensland 4000, Australia'));
+ if result->>'code'<>'CUSTOMER_ALREADY_HAS_QUOTE' or result->'duplicate'->>'quote_token'<>token||'-2' then raise exception 'Second property duplicate not blocked: %',result;end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-first-again','source_quote_token',token));
+ if result->>'code'<>'CUSTOMER_ALREADY_HAS_QUOTE' then raise exception 'Original property duplicate not blocked';end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-bad-contact','source_quote_token',token,'customer_email','wrong-'||email,'customer_address','9 Example Street, Brisbane QLD 4000'));
+ if result->>'code'<>'CUSTOMER_MISMATCH' then raise exception 'Different customer bypassed protection';end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-unknown','source_quote_token','unknown-property-source','customer_address','9 Example Street, Brisbane QLD 4000'));
+ if result->>'code'<>'SOURCE_QUOTE_NOT_FOUND' then raise exception 'Missing source not blocked';end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-blank','source_quote_token',token,'customer_address',''));
+ if result->>'code'<>'PROPERTY_ADDRESS_REQUIRED' then raise exception 'Missing property not blocked';end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-unit1','source_quote_token',token,'customer_address','1/14 Example Street, Brisbane QLD 4000'));
+ if not(result->>'ok')::boolean then raise exception 'First unit failed: %',result;end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-unit2','source_quote_token',token,'customer_address','Unit 2/14 Example Street, Brisbane QLD 4000'));
+ if not(result->>'ok')::boolean then raise exception 'Different unit was blocked: %',result;end if;
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-unit1-duplicate','source_quote_token',token,'customer_address','Unit 1/14 Example St, Brisbane QLD 4000'));
+ if result->>'code'<>'CUSTOMER_ALREADY_HAS_QUOTE' then raise exception 'Same unit duplicate not blocked';end if;
+ -- Editing a second property back onto an existing property must also be blocked.
+ result:=public.reserve_smoke_staff_quote(q||jsonb_build_object('quote_token',token||'-2'),token||'-2',1);
+ if result->>'code'<>'CUSTOMER_ALREADY_HAS_QUOTE' then raise exception 'Editing into existing property bypassed protection';end if;
+ if has_function_privilege('anon','public.reserve_smoke_staff_quote(jsonb,text,integer)','execute')
+    or has_function_privilege('authenticated','public.reserve_smoke_staff_quote(jsonb,text,integer)','execute')
+ then raise exception 'Staff quote RPC became public';end if;
+end;
+$property$;
+
 rollback;

@@ -54,7 +54,9 @@ export function duplicateSignature(quote) {
 function possibleDuplicateSignature(quote) {
   const identity = customerIdentity(quote);
   const day = sentDay(quote);
-  return identity && day ? `${day}|${identity}` : '';
+  // Intentional additional-property quotes are reviewed within their own address.
+  const property = quote.source_quote_token ? '|property:' + text(quote.customer_address) : '';
+  return identity && day ? `${day}|${identity}${property}` : '';
 }
 
 const protectedQuote = quote => Boolean(quote.accepted_at)
