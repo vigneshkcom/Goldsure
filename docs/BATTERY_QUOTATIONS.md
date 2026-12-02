@@ -71,3 +71,7 @@ STC counts are stored per package, not calculated at quote time. `Battery/quotes
 - The factor is set by the certificate-of-compliance date, not the quote date. 6.8 for 1 May-31 Dec 2026, 5.7 for Jan-Jun 2027, 5.2 for Jul-Dec 2027. Installs in 2027 earn about 16% fewer STCs than the same battery in 2026.
 - Open items: BAT-006 stores 146 but the CEC-listed 27.99 kWh gives 152; BAT-001 to BAT-005 (Dyness) have no `usable_kwh` until the exact model is confirmed.
 - Existing database package rows are not changed by editing `seed.json`.
+
+## Sales and Installation Agreement signed on acceptance
+
+When a customer accepts a quote online they also sign the Sales and Installation Agreement by typing their full name. The agreement PDF (`lib/battery-agreement-pdf.js`, standard terms in `lib/battery-agreement-terms.js`) is built from the saved quote snapshot, so it matches the price, STC discount and GST the customer saw. On acceptance the server stores the signed PDF in the private `battery-quote-documents` bucket under `agreements/<quote id>/`, records an `agreement_signed` event (typed name, time, IP, device, SHA-256, agreement version, consent wording) and emails the signed PDF to the customer and info@goldsure.com.au. Staff open it from the quote tracker ("Signed agreement (PDF)"). No database migration is needed. The unsigned agreement is available to the customer at `action=public-agreement` before signing.
