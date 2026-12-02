@@ -17,6 +17,7 @@
   .Alex{background:#ead9fb;color:#7a2fc4}
   .Mason{background:#fdefc2;color:#8a5a00}
   .Nigel{background:#d9f4e5;color:#17643c}
+  .Peter{background:#d4f1f4;color:#146570}
   .Closed{background:#fbd9d9;color:#b02a2a}
   .months{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
   .month h2{text-align:center;font-size:17px;margin:0 0 10px}
@@ -70,7 +71,7 @@
   <div class="legend">
     <span class="chip Gurdip">Gurdip</span><span class="chip Josh">Josh</span>
     <span class="chip Alex">Alex</span><span class="chip Mason">Mason</span>
-    <span class="chip Nigel">Nigel</span>
+    <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span>
   </div>
 
   <section class="checker" aria-labelledby="checker-heading">
@@ -100,7 +101,7 @@
 </div>
 <script type="module">
 import { verifyRouteCandidates } from '/electrician-availability/route-check.js';
-import { availability, months, year, dateKey, shiftFor, bookingLimit, bookingRule, bookingWindowLimits, getAvailabilityStartDate, unavailableDays, unavailableFor } from '/electrician-availability/availability.js';
+import { availability, months, year, dateKey, shiftFor, bookingLimit, bookingRule, bookingWindowLimits, getAvailabilityStartDate, unavailableDays, unavailableFor, dataforcePendingWorkers } from '/electrician-availability/availability.js';
 
 const $ = id => document.getElementById(id);
 const monthsRoot = $('months');
@@ -177,6 +178,7 @@ function renderCalendar() {
           countElements.set(dateKey(month, day) + '/' + worker, count);
           chip.append(createElement('span', 'chip-name', worker + (warning ? ' unavailable' : '')), count);
           if (warning) chip.appendChild(createElement('span', 'battery-note', 'All booked jobs must be moved'));
+          if (dataforcePendingWorkers.includes(worker)) chip.appendChild(createElement('span', 'battery-note', 'Bookings not yet linked'));
           const rule = bookingRule(dateKey(month, day), worker);
           const shift = shiftFor(dateKey(month, day), worker);
           if (shift?.startHour) chip.appendChild(createElement('span', 'battery-note', shift.startHour + ' am start'));

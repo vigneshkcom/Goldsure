@@ -18,12 +18,13 @@ export function getAvailabilityStartDate(now = new Date()) {
 }
 
 // Keep unavailable workers visible for existing bookings, but never offer new slots.
-export const unavailableDays = {
-  '2026-12-03': { Alex: 'Unavailable. All booked jobs must be moved.' }
-};
+export const unavailableDays = {};
 export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
 
-export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 11, Nigel: 8 };
+export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 11, Nigel: 8, Peter: 8 };
+
+// Add Peter's confirmed fieldworker mapping before enabling his booking sync.
+export const dataforcePendingWorkers = ['Peter'];
 
 // Mason has three bookings on 30 November: offer one more before 2 December.
 export const bookingPriorities = {
@@ -36,6 +37,7 @@ export const bookingPriorities = {
 
 export const bookingRule = (date, name) => bookingPriorities[date + '/' + name];
 const shifts = {
+  '2026-12-08/Peter': { limit: 4 },
   '2026-12-12/Mason': { limit: 6 },
   '2026-12-22/Mason': { startHour: 7 }
 };
@@ -63,8 +65,8 @@ export const availability = {
   "12-3":["Gurdip"],
   "12-4":["Gurdip","Nigel"],
   "12-5":["Gurdip"],
-  "12-7":["Gurdip","Alex","Mason"],
-  "12-8":["Gurdip","Alex","Mason"],
+  "12-7":["Gurdip","Alex","Mason","Peter"],
+  "12-8":["Gurdip","Alex","Mason","Peter"],
   "12-9":["Gurdip"],
   "12-10":["Gurdip"],
   "12-11":["Gurdip","Alex","Nigel"],
@@ -72,10 +74,10 @@ export const availability = {
   "12-14":["Gurdip","Alex","Mason"],
   "12-15":["Gurdip","Alex","Mason"],
   "12-16":["Gurdip","Mason"],
-  "12-17":["Gurdip"],
+  "12-17":["Gurdip","Peter"],
   "12-18":["Gurdip","Alex","Nigel"],
   "12-19":["Gurdip"],
-  "12-21":["Gurdip","Alex"],"12-22":["Gurdip","Mason"],"12-23":["Gurdip"],"12-24":"TBC",
+  "12-21":["Gurdip","Alex","Peter"],"12-22":["Gurdip","Mason"],"12-23":["Gurdip"],"12-24":"TBC",
   "12-25":"Closed","12-26":"Closed",
   "12-28":["Gurdip"],"12-29":["Gurdip"],"12-30":["Gurdip"],"12-31":"TBC"
 };
