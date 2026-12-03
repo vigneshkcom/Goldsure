@@ -231,6 +231,9 @@ function buildEmailHtml(q, calc, quoteUrl, acceptUrl, emailBody) {
       </table>
     </td></tr>
 
+    <!-- Warranty -->
+    <tr><td style="padding:13px 32px 0;font-family:${FONT};font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#b08d2e;text-align:center;">5-Year Warranty</td></tr>
+
     <!-- Total installed price -->
     <tr><td style="padding:16px 32px 0;">
       <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="background:#000000;border-radius:6px;"><tr>
