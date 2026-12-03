@@ -63,11 +63,11 @@ export default async function handler(req, res) {
     const upcoming = schedule.filter(row => !unavailableFor(row.date, row.name) && !row.stale && row.date >= start && (
       row.appointments === null || (bookingLimit(row.date, row.name) != null
         
-        && row.appointments.length > 0 && row.appointments.length < bookingLimit(row.date, row.name))
+        && row.appointments.length < bookingLimit(row.date, row.name))
     ));
     const locations = snapshot.locations;
     const suggestions = suggestRoutes(upcoming, target, locations, dailyLimits, {
-      alarmType, durationMinutes, maxOptions: 18
+      alarmType, durationMinutes, maxOptions: 36
     });
     // Only the configured browser Maps key can verify driving routes.
     // Candidates remain explicitly unverified until the page checks both legs.
@@ -107,4 +107,3 @@ export default async function handler(req, res) {
     return res.status(error.status || 502).json({ error: 'Availability could not be checked. Please try again.' });
   }
 }
-

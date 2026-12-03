@@ -25,6 +25,12 @@ export async function verifyRouteCandidates(candidates) {
   let library;
   try {library=await routeLibrary();} catch {return {matches:[],incomplete:true};}
   const checked=new Array(candidates.length);
+  const routes=new Map();
+  function computeRoutes(request) {
+    const key=JSON.stringify(request);
+    if(!routes.has(key))routes.set(key,library.Route.computeRoutes(request));
+    return routes.get(key);
+  }
   let next=0, incomplete=false;
   async function worker(){
     while(next<candidates.length){
@@ -33,7 +39,7 @@ export async function verifyRouteCandidates(candidates) {
       for(const plan of routePlans){
         try {
           const point=p=>({lat:p.lat,lng:p.lon});
-          const response=await library.Route.computeRoutes({
+          const response=await computeRoutes({
             origin:point(plan.before),destination:point(plan.after),
             intermediates:[{location:point(plan.target)}],
             travelMode:'DRIVING',routingPreference:'TRAFFIC_AWARE',
@@ -45,7 +51,7 @@ export async function verifyRouteCandidates(candidates) {
           const minutes=legs.map(leg=>Math.ceil(Number(leg.durationMillis)/60000));
           if(minutes.some(n=>!Number.isFinite(n))) throw new Error('Driving duration unavailable.');
           if(plan.requiresHomeCheck) {
-            const direct=await library.Route.computeRoutes({
+            const direct=await computeRoutes({
               origin:point(plan.before),destination:point(plan.after),
               travelMode:'DRIVING',routingPreference:'TRAFFIC_AWARE',
               optimizeWaypointOrder:false,language:'en-AU',region:'au',fields:['legs']
@@ -74,9 +80,11 @@ export async function verifyRouteCandidates(candidates) {
   await Promise.all(Array.from({length:Math.min(3,candidates.length)},worker));
   const dates=new Set();
   const matches=checked.filter(match=>{
-    if(!match || dates.has(match.date))return false;
-    dates.add(match.date);
+    if(!match)return false;
+    const key=match.date+'/'+match.name+'/'+match.window;
+    if(dates.has(key))return false;
+    dates.add(key);
     return true;
-  }).slice(0,6);
+  });
   return {matches,incomplete};
 }

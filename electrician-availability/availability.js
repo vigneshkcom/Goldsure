@@ -21,7 +21,8 @@ export function getAvailabilityStartDate(now = new Date()) {
 export const unavailableDays = {};
 export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
 
-export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 11, Nigel: 8, Peter: 8 };
+export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 11, Nigel: 8, Peter: 8, John: 7 };
+export const fieldworkerIds = { Alex: 1009, Gurdip: 1011, Josh: 1013, Mason: 1012, Nigel: 1014, Peter: 1015, John: 1016 };
 
 // Workers without a confirmed fieldworker ID remain visible without booking sync.
 export const dataforcePendingWorkers = [];
@@ -65,19 +66,19 @@ export const availability = {
   "12-3":["Gurdip"],
   "12-4":["Gurdip","Nigel"],
   "12-5":["Gurdip"],
-  "12-7":["Gurdip","Alex","Mason","Peter"],
-  "12-8":["Gurdip","Alex","Mason","Peter"],
-  "12-9":["Gurdip"],
-  "12-10":["Gurdip"],
-  "12-11":["Gurdip","Alex","Nigel"],
+  "12-7":["Gurdip","Alex","Mason","Peter","John"],
+  "12-8":["Gurdip","Alex","Mason","Peter","John"],
+  "12-9":["Gurdip","John"],
+  "12-10":["Gurdip","John"],
+  "12-11":["Gurdip","Alex","Nigel","John"],
   "12-12":["Mason","Gurdip"],
-  "12-14":["Gurdip","Alex","Mason"],
-  "12-15":["Gurdip","Alex","Mason"],
-  "12-16":["Gurdip","Mason"],
-  "12-17":["Gurdip","Peter"],
-  "12-18":["Gurdip","Alex","Nigel"],
+  "12-14":["Gurdip","Alex","Mason","John"],
+  "12-15":["Gurdip","Alex","Mason","John"],
+  "12-16":["Gurdip","Mason","John"],
+  "12-17":["Gurdip","Peter","John"],
+  "12-18":["Gurdip","Alex","Nigel","John"],
   "12-19":["Gurdip"],
-  "12-21":["Gurdip","Alex","Peter"],"12-22":["Gurdip","Mason"],"12-23":["Gurdip"],"12-24":"TBC",
+  "12-21":["Gurdip","Alex","Peter","John"],"12-22":["Gurdip","Mason","John"],"12-23":["Gurdip"],"12-24":"TBC",
   "12-25":"Closed","12-26":"Closed",
   "12-28":["Gurdip"],"12-29":["Gurdip"],"12-30":["Gurdip"],"12-31":"TBC"
 };

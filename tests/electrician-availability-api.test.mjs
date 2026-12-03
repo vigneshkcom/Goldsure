@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/electrician-availability.js';
-test('calendar and area requests read Supabase only, preserve counts and suppress stale availability',async()=>{
+test('calendar and area requests read Supabase only, preserve counts and suppress stale availability',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-01T00:00:00Z')});
  const oldFetch=global.fetch,oldEnv={...process.env};
  process.env.SUPABASE_URL='https://cache.test';
  process.env.SUPABASE_SERVICE_ROLE_KEY='fixture';

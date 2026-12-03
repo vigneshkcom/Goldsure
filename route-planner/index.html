@@ -226,12 +226,15 @@
           elements.refreshUpcoming.textContent = 'Refresh';
         }
       }
+      function canPlanRoute() {
+        return state.jobs.length >= 2 || (state.jobs.length === 1 && Boolean(elements.startAddress.value.trim()));
+      }
       function renderJobs() {
         const bookedCount = state.jobs.filter(job => !job.isSuggested).length;
         const suggestedCount = state.jobs.length - bookedCount;
         elements.jobMetric.textContent = bookedCount;
         elements.jobCount.textContent = suggestedCount ? `${bookedCount} booked + ${suggestedCount} suggested` : `${bookedCount} job${bookedCount === 1 ? '' : 's'}`;
-        elements.planRoute.disabled = state.jobs.length < 2;
+        elements.planRoute.disabled = !canPlanRoute();
         elements.clearJobs.disabled = !state.jobs.length;
         if (!state.jobs.length) { elements.jobList.innerHTML = '<div class="empty-jobs">No jobs loaded yet.</div>'; return; }
         elements.jobList.innerHTML = state.jobs.map((job, index) => {
@@ -280,7 +283,7 @@
       }
       function resetRouteDisplay() {
         elements.routeTitle.textContent = state.jobs.length ? 'Jobs ready to route' : 'No route planned';
-        elements.routeSubtitle.textContent = state.jobs.length >= 2 ? 'Select the route options and plan the drive.' : 'Load at least two jobs to begin.';
+        elements.routeSubtitle.textContent = canPlanRoute() ? 'Select the route options and plan the drive.' : 'Load at least two jobs to begin.';
         elements.distanceMetric.textContent = '—'; elements.durationMetric.textContent = '—';
         elements.openGoogle.hidden = true; elements.mapPlaceholder.classList.remove('hidden'); clearMap();
       }
@@ -306,12 +309,13 @@
         state.polylines.forEach(polyline => { polyline.setOptions({ strokeColor: '#1769e0', strokeOpacity: .95, strokeWeight: 6 }); polyline.setMap(state.map); });
         state.markers = await route.googleRoute.createWaypointAdvancedMarkers();
         const suggestedIndex = state.jobs.findIndex(job => job.isSuggested);
-        if (suggestedIndex >= 0 && state.markers[suggestedIndex]) {
+        const markerIndex = suggestedIndex + (elements.startAddress.value.trim() ? 1 : 0);
+        if (suggestedIndex >= 0 && state.markers[markerIndex]) {
           const { PinElement } = await google.maps.importLibrary('marker');
           const suggestedPin = new PinElement({ background: '#12b76a', borderColor: '#05603a', glyphColor: '#ffffff', glyph: '+', scale: 1.35 });
-          state.markers[suggestedIndex].content = suggestedPin.element;
-          state.markers[suggestedIndex].title = 'Suggested booking, not booked';
-          state.markers[suggestedIndex].zIndex = 1000;
+          state.markers[markerIndex].content = suggestedPin.element;
+          state.markers[markerIndex].title = 'Suggested booking, not booked';
+          state.markers[markerIndex].zIndex = 1000;
         }
         state.markers.forEach(marker => { marker.map = state.map; });
         if (route.googleRoute.viewport) state.map.fitBounds(route.googleRoute.viewport, 45);
@@ -392,13 +396,17 @@
         if (suggestedIndex < 0) return;
         const suggestedJob = state.jobs[suggestedIndex];
         const legs = route.googleRoute?.legs || [];
+        if (suggestedPreview?.homeAddress && state.jobs.length === 1) {
+          suggestedJob.previousDriveMinutes = Math.max(1, Math.round(Number(legs[0]?.durationMillis || 0) / 60000));
+          suggestedJob.nextDriveMinutes = Math.max(1, Math.round(Number(legs[1]?.durationMillis || 0) / 60000));
+        }
         if (suggestedIndex > 0 && legs[suggestedIndex - 1]) suggestedJob.previousDriveMinutes = Math.max(1, Math.round(Number(legs[suggestedIndex - 1].durationMillis || 0) / 60000));
         if (suggestedIndex < state.jobs.length - 1 && legs[suggestedIndex]) suggestedJob.nextDriveMinutes = Math.max(1, Math.round(Number(legs[suggestedIndex].durationMillis || 0) / 60000));
         if (Number.isFinite(route.baseDurationSeconds)) suggestedJob.addedMinutes = Math.max(0, Math.round(route.durationSeconds / 60) - Math.round(route.baseDurationSeconds / 60));
         renderJobs();
       }
       async function planRoute() {
-        if (state.jobs.length < 2) return showNotice('Load at least two jobs first.', 'error');
+        if (!canPlanRoute()) return showNotice('Load at least two jobs first.', 'error');
         clearNotice(); setBusy(elements.planRoute, true, 'Planning…');
         try {
           const result = await computeBrowserRoute();
@@ -420,7 +428,7 @@
             : suggestedPreview ? 'Suggested stop shown in green. This is a preview and has not been booked.'
             : 'Route ready. Driving time uses current Google traffic estimates.', unavailable ? '' : 'success');
         } catch (error) { showNotice(error.message, 'error'); }
-        finally { setBusy(elements.planRoute, false); elements.planRoute.disabled = state.jobs.length < 2; }
+        finally { setBusy(elements.planRoute, false); elements.planRoute.disabled = !canPlanRoute(); }
       }
       async function loadDataforceJobs() {
         clearNotice(); setBusy(elements.loadDataforce, true, 'Loading…');
@@ -431,7 +439,7 @@
           const result = await api(payload);
           applyFieldworker(result.fieldworker);
           if (!teamMode) renderUpcoming();
-          setJobs(withSuggestedPreview(result.jobs), suggestedPreview ? 'route preview' : 'Dataforce'); if (state.jobs.length >= 2) await planRoute();
+          setJobs(withSuggestedPreview(result.jobs), suggestedPreview ? 'route preview' : 'Dataforce'); if (canPlanRoute()) await planRoute();
         } catch (error) { showNotice(error.message, 'error'); }
         finally { setBusy(elements.loadDataforce, false); }
       }
@@ -462,6 +470,10 @@
         document.body.classList.add('team-route-mode');
         elements.auth.classList.add('hidden');
         elements.routeMode.value = 'scheduled';
+        if (suggestedPreview?.homeAddress && typeof suggestedPreview.homeAddress === 'string') {
+          elements.startAddress.value = suggestedPreview.homeAddress;
+          elements.returnToStart.checked = true;
+        }
         document.querySelector('.status-pill').textContent = suggestedPreview ? 'Suggested route' : 'Team route';
         document.querySelector('.lead').textContent = suggestedPreview ? 'Preview the proposed address inserted into this electrician\'s Dataforce route.' : 'View this electrician\'s Dataforce jobs and calculated Google driving route.';
         elements.loadDataforce.textContent = 'Reload driving route';
