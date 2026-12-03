@@ -6,17 +6,18 @@
 <title>Electrician availability - December 2026</title>
 <style>
   :root{
+    color-scheme:light;
     --bg:#f4f6f9;--card:#fff;--line:#e5e8ee;--hair:#eef1f5;--text:#1e2533;--muted:#6b7485;--faint:#9aa2b1;
     --accent:#2f4bc4;--accent-soft:#eef2ff;
-    --open-bg:#f2f4f7;--open-ink:#3a4354;
-    --full-bg:#fdecec;--full-ink:#b42318;--full-ring:#f5b5b0;
+    --open-bg:#e3f5e9;--open-ink:#14713a;
+    --full-bg:#eceef2;--full-ink:#8b93a2;
     --over-bg:#d92d20;--over-ink:#fff;
     --warn-bg:#fff7e0;--warn-ink:#8a5300;
   }
   *{box-sizing:border-box}
   html,body{margin:0}
   body{padding:12px 16px;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-  .wrap{display:flex;flex-direction:column;gap:10px}
+  .wrap{display:flex;flex-direction:column;gap:10px;max-width:1560px;margin:0 auto}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   button,input,select{font:inherit;color:inherit}
 
@@ -52,7 +53,7 @@
   .popover summary::after{content:"";width:6px;height:6px;margin-top:-3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);opacity:.6}
   .popover[open] summary{background:var(--accent-soft);border-color:#b9c6fb}
   .popover summary:hover{background:#f7f8fb}
-  .rules summary{color:var(--full-ink)}
+  .rules summary{color:#b42318}
   .popover-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px #1e253326;padding:14px 16px}
   .rules .popover-panel{width:340px}
   .booking-policy{margin:0;color:#7a1d14;line-height:1.5}
@@ -69,54 +70,59 @@
   .legend,.key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
   .key{margin-left:auto;color:var(--muted);font-size:12px;gap:4px 12px}
   .key span{display:inline-flex;align-items:center;gap:5px}
-  .key .session{min-width:0}
+  .key .session{min-width:44px;padding:0 6px}
+  .key>span:not(:first-child){color:var(--text);font-weight:500}
   .legend .chip,.base-list .chip{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600;white-space:nowrap}
   .legend .chip::before,.base-list .chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot)}
 
   /* ---------- Calendar ---------- */
-  .months{display:grid;gap:16px}
+  /* --pill and --gap are shared by the weekday header and every worker row so AM / PM line up in columns. */
+  .months{display:grid;gap:16px;--pill:58px;--gap:6px}
   .month>h2{margin:0 0 6px;font-size:15px}
   .months:not(:has(.month+.month))>.month>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-  .grid.quiet-sundays{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,.4fr)}
-  .dow{padding:0 2px;color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-align:left}
-  .day{min-width:0;min-height:84px;padding:6px 8px 4px;display:flex;flex-direction:column;gap:3px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+  .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+  .grid.quiet-sundays{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,.35fr)}
+  .dow{display:grid;grid-template-columns:minmax(0,1fr) var(--pill) var(--pill);column-gap:var(--gap);align-items:end;padding:0 11px 2px;color:var(--muted);font-size:12px;font-weight:600}
+  .quiet-sundays .dow:nth-child(7) .dow-col{display:none}
+  .dow-col{text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--faint)}
+  .day{min-width:0;min-height:64px;padding:7px 10px 8px;display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px}
   .day.off{background:transparent;border-style:dashed;border-color:#dde1e8}
   .day.empty{visibility:hidden}
-  .n{font-size:12px;font-weight:700;color:#3a4354;line-height:18px}
+  .n{font-size:13px;font-weight:700;color:#3a4354;line-height:18px}
   .n-dow{display:none}
   .day.off .n{color:var(--faint);font-weight:600}
-  .day.today{border-color:#9db0ff;box-shadow:0 0 0 1px #9db0ff}
-  .day.today .n{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;color:var(--accent)}
-  .day.today .n::after{content:"Today";padding:0 6px;border-radius:9px;background:var(--accent);color:#fff;font-size:10px;font-weight:600;line-height:16px}
-  .tbc{color:var(--faint);font-size:12px;font-style:italic}
-  .day .chip.Closed{align-self:flex-start;padding:1px 8px;border-radius:9px;background:#f1f3f6;color:var(--muted);font-size:11px;font-weight:600}
+  .day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .day.today .n{display:inline-flex;align-items:center;gap:6px;color:var(--accent)}
+  .day.today .n::after{content:"Today";padding:0 7px;border-radius:9px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:600;line-height:17px}
+  .tbc{color:var(--faint);font-size:13px;font-style:italic}
+  .day .chip.Closed{align-self:flex-start;padding:2px 9px;border-radius:9px;background:#eceef2;color:var(--muted);font-size:12px;font-weight:600}
 
-  /* One aligned row per electrician: name | day total | AM | PM */
-  .day-workers{display:grid;grid-template-columns:minmax(3.6em,1fr) auto minmax(3.2em,auto) minmax(3.2em,auto);column-gap:5px}
-  .day-head{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;margin-bottom:1px}
+  /* One row per electrician: name | AM | PM */
+  .day-workers{display:grid;grid-template-columns:minmax(0,1fr) var(--pill) var(--pill);column-gap:var(--gap)}
+  .day-head{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;margin-bottom:2px}
   .day-head .n{grid-column:1}
-  .col-label{color:var(--faint);font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:center}
-  .col-label:nth-child(2){text-align:right}
-  .day-workers .chip{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;row-gap:1px;padding:2px 0;border-top:1px solid var(--hair)}
+  .col-label{display:none;color:var(--faint);font-size:10px;font-weight:700;letter-spacing:.06em;text-align:center}
+  .day-workers .chip{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;row-gap:2px;padding:3px 0;border-top:1px solid var(--hair)}
+  .day-workers .chip{position:relative}
   .day-head+.chip{border-top:0}
-  .chip-name,.chip-count,.session-counts{grid-row:1}
-  .chip-name{grid-column:1;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;color:var(--ink);font-weight:600;white-space:nowrap;text-overflow:ellipsis}
-  .chip-name::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--dot)}
-  .chip-count{grid-column:2;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;text-align:right}
-  .chip.full .chip-count{color:var(--full-ink);font-weight:700}
-  .session-counts{grid-column:3/5;display:grid;grid-template-columns:subgrid;align-items:center}
-  .session{display:block;padding:1px 6px;border-radius:5px;background:var(--open-bg);color:var(--open-ink);font-size:11px;line-height:16px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
-  .session strong{margin-left:4px;font-size:9px;font-weight:800;letter-spacing:.03em}
-  .session.overbooked strong{font-size:10.5px;letter-spacing:0}
-  .session.full{background:var(--full-bg);color:var(--full-ink);box-shadow:inset 0 0 0 1px var(--full-ring);font-weight:600}
-  .session.overbooked{background:var(--over-bg);color:var(--over-ink);font-weight:600;box-shadow:none}
+  .chip-name,.session-counts{grid-row:1}
+  .chip-name{grid-column:1;display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;color:var(--ink);font-size:14px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+  .chip-name::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot)}
+  /* The day total is AM + PM; it stays for screen readers and the name tooltip. */
+  .chip-count{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .session-counts{grid-column:2/4;display:grid;grid-template-columns:subgrid;align-items:center}
+  .session{display:block;border-radius:6px;background:var(--open-bg);color:var(--open-ink);font-size:13px;font-weight:700;line-height:22px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
+  .session strong{margin-left:3px;font-size:12px;font-weight:800}
+  .session.full{background:var(--full-bg);color:var(--full-ink);font-weight:600}
+  .session.full strong,.session.unknown strong{display:none}
+  .session.overbooked{background:var(--over-bg);color:var(--over-ink)}
   .session.unknown{background:var(--warn-bg);color:var(--warn-ink)}
-  .battery-note,.session-warning{grid-column:1/-1;margin-left:12px;color:var(--muted);font-size:10.5px;line-height:1.3;white-space:normal}
-  .session-warning{color:var(--warn-ink)}
-  .day-workers .chip.unavailable-day{margin:2px 0;padding:3px 5px;border:0;border-radius:6px;background:var(--full-bg);box-shadow:inset 0 0 0 1px var(--full-ring)}
-  .chip.unavailable-day .chip-name{color:var(--full-ink);white-space:normal}
-  .chip.unavailable-day .battery-note{color:var(--full-ink);font-weight:600}
+  .battery-note,.session-warning{grid-column:1/-1;margin-left:15px;color:var(--muted);font-size:11.5px;line-height:1.3;white-space:normal}
+  .session-warning{color:var(--warn-ink);font-weight:600}
+  .day-workers .chip.unavailable-day{margin:2px 0;padding:4px 6px;border:0;border-radius:6px;background:#fdecec}
+  .chip.unavailable-day .chip-name{color:#b42318;white-space:normal}
+  .chip.unavailable-day .chip-count{position:static;width:auto;height:auto;clip:auto;grid-column:2/4;grid-row:1;color:#b42318;font-size:12px;font-weight:700;text-align:center}
+  .chip.unavailable-day .battery-note{color:#b42318;font-weight:600}
 
   /* ---------- Search results dialog ---------- */
   #search-results{width:min(1100px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:12px;color:var(--text);box-shadow:0 24px 60px #1e253340}
@@ -135,22 +141,29 @@
   .restriction{display:block;color:#9a3412;font-weight:700}
   .results tr.unavailable-day{background:#fff1f2;color:#991b1b;font-weight:600}
 
-  /* ---------- Fit the whole month on one screen ---------- */
+  /* ---------- One screen, no page scroll ---------- */
   @media (min-width:900px) and (min-height:560px){
     body{height:100dvh;overflow:hidden}
     .wrap{height:100%}
     .main-content{flex:1;min-height:0;display:flex}
-    .months{flex:1;min-height:0;overflow:auto}
-    .months:not(:has(.month+.month))>.month{display:flex;flex-direction:column;min-height:0}
-    .months:not(:has(.month+.month)) .grid{flex:1;min-height:0;grid-template-rows:auto repeat(var(--weeks,5),minmax(min-content,1fr))}
-    .months:not(:has(.month+.month)) .day{min-height:0;overflow-y:auto;scrollbar-width:thin}
+    .months{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
   }
-  /* Narrower desktops: drop the FULL/OVER words; colour, outline and tooltips still carry them. */
+  /* Shorter screens (e.g. 1366x768): tighter rows so the month still fits. */
+  @media (max-height:820px) and (min-width:781px){
+    .wrap{gap:8px}
+    body{padding-top:8px;padding-bottom:8px}
+    .day-workers .chip{padding:1px 0}
+    .session{line-height:20px}
+    .day{gap:2px;padding-top:5px;padding-bottom:6px}
+  }
+  /* Smaller laptops: tighten spacing a little. */
   @media (max-width:1399px) and (min-width:781px){
-    .day-workers .session.full strong,.day-workers .session.unknown strong{display:none}
-    .day-workers{column-gap:3px}
-    .day{padding:5px 6px 4px}
-    .session{padding:1px 4px}
+    .months{--pill:52px;--gap:4px}
+    .grid{gap:6px}
+    .day{padding:6px 8px 7px}
+    .dow{padding:0 9px 2px}
+    .chip-name{font-size:13px;gap:5px}
+    .battery-note,.session-warning{margin-left:13px}
   }
   @media (max-width:1180px){
     .search input{width:170px}
@@ -173,6 +186,7 @@
     .grid,.grid.quiet-sundays{grid-template-columns:1fr}
     .dow,.day.empty,.day.off:not(:has(.chip,.tbc)){display:none}
     .n-dow{display:inline}
+    .col-label{display:block}
     .day{min-height:0}
   }
   @media print{
@@ -239,10 +253,10 @@
     <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span><span class="chip John">John</span>
   </div>
   <div class="key" aria-label="How to read the counts">
-    <span>Jobs booked / limit:</span>
-    <span><span class="session">2/4</span> space left</span>
-    <span><span class="session full">4/4<strong>FULL</strong></span> do not book</span>
-    <span><span class="session overbooked">5/4<strong>+1</strong></span> over limit, move jobs</span>
+    <span>Booked / limit:</span>
+    <span><span class="session">2/4</span> Space to book</span>
+    <span><span class="session full">4/4<strong>FULL</strong></span> Full, do not book</span>
+    <span><span class="session overbooked">5/4<strong>+1</strong></span> Over limit, move jobs</span>
   </div>
 </div>
 
@@ -273,7 +287,7 @@ $('close-results').addEventListener('click', () => searchResults.close());
 const areaInput = $('area');
 const checkButton = $('check-button');
 const durationInput = $('job-duration');
-const weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dateFormatter = new Intl.DateTimeFormat('en-AU', {
   weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC'
 });
@@ -339,6 +353,7 @@ function setCount(element, count, name, windowCounts, stale = false) {
     if (windowCounts.unknown) element.title += '; ' + windowCounts.unknown + ' booking times unknown';
   }
   element.setAttribute('aria-label', element.title);
+  element.parentElement.querySelector('.chip-name')?.setAttribute('title', element.title);
   element.parentElement.classList.toggle('full', full);
 }
 
@@ -357,7 +372,13 @@ function renderCalendar() {
     const panel = createElement('div', 'month');
     const grid = createElement('div', 'grid');
     panel.append(createElement('h2', '', name), grid);
-    weekdayLabels.forEach(label => grid.appendChild(createElement('div', 'dow', label)));
+    // Weekday headers carry the AM / PM column labels once, instead of repeating them in every day.
+    weekdayLabels.forEach(label => {
+      const heading = createElement('div', 'dow');
+      heading.appendChild(createElement('span', '', label));
+      heading.append(createElement('span', 'dow-col', 'AM'), createElement('span', 'dow-col', 'PM'));
+      grid.appendChild(heading);
+    });
     const cells = [];
     let sundayWork = false;
     const leadingDays = (new Date(year, month - 1, firstDay).getDay() + 6) % 7;
@@ -378,8 +399,7 @@ function renderCalendar() {
       if (Array.isArray(workers)) {
         const workerList = createElement('div', 'day-workers');
         const head = createElement('div', 'day-head');
-        head.append(dayNumber, createElement('span', 'col-label', 'Day'),
-          createElement('span', 'col-label', 'AM'), createElement('span', 'col-label', 'PM'));
+        head.append(dayNumber, createElement('span', 'col-label', 'AM'), createElement('span', 'col-label', 'PM'));
         workerList.appendChild(head);
         cell.appendChild(workerList);
         for (const worker of workers) {
