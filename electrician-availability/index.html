@@ -88,20 +88,54 @@
   .day .chip.unavailable-day .battery-note{font-size:11px;line-height:1.3}
   .results tr.unavailable-day{background:#fff1f2;color:#991b1b;font-weight:600}
   @media print{.checker{display:none}}
+
+  /* Use horizontal room for the calendar; tools and addresses scroll separately. */
+  body{padding:12px 16px}
+  .wrap{max-width:none}
+  .page-header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-bottom:12px;min-height:36px}
+  .page-header h1{margin:0}
+  .page-header .legend{margin:0}
+  .page-header .status{margin:0 0 0 auto;max-width:560px}
+  .page-layout{grid-template-columns:240px minmax(0,1fr);gap:16px}
+  .sidebar{display:grid;gap:12px;align-content:start;max-height:calc(100dvh - 80px);overflow-y:auto;scrollbar-width:thin;padding-right:4px}
+  .checker,.rules{margin:0;border:1px solid var(--line);border-radius:8px;background:#fff;padding:12px}
+  .checker summary,.rules summary{font-size:14px;font-weight:700;cursor:pointer}
+  .checker[open] summary,.rules[open] summary{margin-bottom:12px}
+  .checker .fields{display:grid;gap:12px}
+  .checker .fields input,.checker .fields select,.checker .fields button{width:100%;min-width:0;max-width:100%}
+  .rules summary{color:#991b1b}
+  .booking-policy{margin:0}
+  .months{grid-template-columns:1fr}
+  .day-workers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:start}
+  .day .chip{min-width:0;align-self:start}
+  .chip-name{min-width:0}
+  #search-results{width:min(1100px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:10px;color:var(--text)}
+  #search-results::backdrop{background:#1f243066}
+  .results-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+  .results-heading h2{margin:0;font-size:18px}
+  .results-heading button{font:inherit;padding:7px 14px;background:#fff;border:1px solid #b1b7c2;border-radius:5px;cursor:pointer}
+  @media(max-width:1350px){.day-workers{grid-template-columns:1fr}}
+  @media(max-width:900px){.page-header .status{margin-left:0;max-width:none}.page-layout{grid-template-columns:210px minmax(0,1fr)}}
+  @media(max-width:780px){.page-layout{grid-template-columns:1fr}.sidebar{order:2;max-height:none;overflow:visible;padding-right:0}.bases{order:initial}.day-workers{grid-template-columns:1fr}}
+  @media print{body{padding:8px}.page-header{margin-bottom:8px}.sidebar{max-height:none;overflow:visible}.checker,.rules{display:none}.page-layout{grid-template-columns:190px minmax(0,1fr)}.day-workers{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div class="wrap">
+<header class="page-header">
   <h1>Electrician availability</h1>
   <div class="legend">
     <span class="chip Gurdip">Gurdip</span><span class="chip Josh">Josh</span>
     <span class="chip Alex">Alex</span><span class="chip Mason">Mason</span>
     <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span><span class="chip John">John</span>
   </div>
+  <p id="counts-status" class="status" role="status"></p>
+</header>
 
-  <div class="search-area">
-  <section class="checker" aria-labelledby="checker-heading">
-    <h2 id="checker-heading">Find electricians by area</h2>
+  <div class="page-layout">
+    <aside class="sidebar" aria-label="Scheduling tools and electrician addresses">
+      <details class="checker">
+        <summary>Find electricians by area</summary>
     <form id="checker-form" class="fields">
       <label>Suburb or postcode
         <input type="search" id="area" maxlength="100" placeholder="e.g. Coombabah or 4216">
@@ -116,17 +150,12 @@
       </label>
       <button id="check-button" type="submit">Find electricians</button>
     </form>
-    <p id="checker-status" class="status" role="status"></p>
-    <table id="results" class="results" hidden>
-      <thead><tr><th>Date</th><th>Electrician / alarm type</th><th>Availability</th><th>AM / PM</th><th>Booked area</th></tr></thead>
-      <tbody id="results-body"></tbody>
-    </table>
-  </section>
+      </details>
+      <details class="rules">
+        <summary>FULL means DO NOT BOOK</summary>
   <p class="booking-policy"><strong>Hard booking limits: FULL means DO NOT BOOK.</strong> AM and PM have separate caps. An 8-job day allows 4 AM and 4 PM. Spare space in one session cannot be transferred to the other. Move excess bookings before adding more.</p>
-  <p id="counts-status" class="status" role="status"></p>
-  </div>
-  <div class="page-layout">
-    <aside class="bases" aria-labelledby="bases-heading">
+      </details>
+    <section class="bases" aria-labelledby="bases-heading">
       <h2 id="bases-heading">Electrician base addresses</h2>
       <ul class="base-list">
         <li><span class="chip Gurdip">Gurdip Singh</span><p class="base-address">56 Madden Road<br>Mango Hill QLD 4509</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=56%20Madden%20Road%2C%20Mango%20Hill%20QLD%204509%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Gurdip Singh">View map ↗</a></li>
@@ -137,11 +166,21 @@
         <li><span class="chip Peter">Peter Bakker</span><p class="base-address">12/10 Park Avenue<br>East Brisbane QLD 4169</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=12%2F10%20Park%20Avenue%2C%20East%20Brisbane%20QLD%204169%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Peter Bakker">View map ↗</a></li>
         <li><span class="chip John">John Willoughby</span><p class="base-address">177B Preston Road<br>Manly West QLD 4179</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=177B%20Preston%20Road%2C%20Manly%20West%20QLD%204179%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for John Willoughby">View map ↗</a></li>
       </ul>
+    </section>
+
     </aside>
     <main class="main-content">
-  <div class="months" id="months"></div>
+      <div class="months" id="months"></div>
     </main>
   </div>
+  <dialog id="search-results" aria-labelledby="search-results-heading">
+    <div class="results-heading"><h2 id="search-results-heading">Electricians matching your area</h2><button type="button" id="close-results">Close</button></div>
+    <p id="checker-status" class="status" role="status"></p>
+    <table id="results" class="results" hidden>
+      <thead><tr><th>Date</th><th>Electrician / alarm type</th><th>Availability</th><th>AM / PM</th><th>Booked area</th></tr></thead>
+      <tbody id="results-body"></tbody>
+    </table>
+  </dialog>
 </div>
 <script type="module">
 import { verifyRouteCandidates } from '/electrician-availability/route-check.js';
@@ -153,6 +192,8 @@ const countsStatus = $('counts-status');
 const checkerStatus = $('checker-status');
 const resultsTable = $('results');
 const resultsBody = $('results-body');
+const searchResults = $('search-results');
+$('close-results').addEventListener('click', () => searchResults.close());
 const areaInput = $('area');
 const checkButton = $('check-button');
 const durationInput = $('job-duration');
@@ -212,7 +253,7 @@ function setCount(element, count, name, windowCounts, stale = false) {
   }
   const limit = bookingLimit(date, name);
   const full = Number.isInteger(count) && limit != null && count >= limit;
-  element.textContent = (limit ? (count ?? '-') + '/' + limit : count ?? '-') + (full ? ' Full' : '');
+  element.textContent = (limit ? (count ?? '-') + '/' + limit : count ?? '-');
   element.title = count == null ? 'Booked-job count unavailable' : count + ' jobs booked';
   if (limit) element.title += ' out of ' + limit + (full ? ' - Full' : '');
   const windows = bookingWindowLimits(date, name);
@@ -246,6 +287,8 @@ function renderCalendar() {
       const cell = createElement('div', workers ? 'day' : 'day off');
       cell.appendChild(createElement('span', 'n', day));
       if (Array.isArray(workers)) {
+        const workerList = createElement('div', 'day-workers');
+        cell.appendChild(workerList);
         for (const worker of workers) {
           const warning = unavailableFor(dateKey(month, day), worker);
           const chip = createElement('span', 'chip ' + worker + (warning ? ' unavailable-day' : ''));
@@ -261,7 +304,7 @@ function renderCalendar() {
           if (rule?.batteryOnly) chip.appendChild(createElement('span', 'battery-note', 'Battery alarms only'));
           if (rule) chip.title = rule.southGoldCoast ? 'Priority: South Gold Coast' : 'Priority: battery alarms only';
           setCount(count, null, worker);
-          cell.appendChild(chip);
+          workerList.appendChild(chip);
         }
       } else if (workers === 'Closed') {
         cell.appendChild(createElement('span', 'chip Closed', workers));
@@ -386,6 +429,7 @@ $('checker-form').addEventListener('submit', async event => {
     areaInput.focus();
     return;
   }
+  searchResults.showModal();
   checkButton.disabled = true;
   checkerStatus.textContent = 'Checking booked routes.';
   try {
