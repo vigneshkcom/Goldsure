@@ -616,7 +616,18 @@ export default async function handler(req, res) {
           }
         }
         const byUpdated = (a, b) => new Date(b.opp.updatedAt || b.opp.dateUpdated || 0) - new Date(a.opp.updatedAt || a.opp.dateUpdated || 0);
-        const selected = matches.filter(m => m.opp.status === 'open').sort(byUpdated)[0] || matches.sort(byUpdated)[0];
+        matches.sort(byUpdated);
+        const selected = matches.find(m => m.opp.status === 'open') || matches[0];
+        if (req.query.photoReminder === '1') {
+          const latest = matches[0];
+          if (latest) {
+            info.latestStage = stageName(latest.opp.pipelineId, latest.opp.pipelineStageId);
+            info.latestStatus = latest.opp.status;
+            info.smsDnd = contacts.some(contact => contact.dnd === true
+              || String(contact.dndSettings?.SMS?.status || '').toLowerCase() === 'active');
+            info.ambiguousContact = contacts.length !== 1;
+          }
+        }
         if (selected) {
               const { opp, contact } = selected;
               info.name = tidyName([contact.firstName, contact.lastName].filter(Boolean).join(' ') || contact.name || '');
