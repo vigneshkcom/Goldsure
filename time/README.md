@@ -107,7 +107,8 @@ are returned only to the manager, never to an agent's page. Defaults live server
 set `TIME_AGENT_DETAILS` in the hosting environment to override fields for one agent
 without replacing the other agents' details. Bharath's details use the isolated
 server-only `TIME_BHARATH_DETAILS` JSON setting so updating them cannot alter another
-contractor. The invoice supports `currency` (`FJD` displays the Fiji-dollar payment
+contractor. Identity fields can include `name`, address `lines`, `phone`, and `email`.
+Payment fields can include `currency` (`FJD` displays the Fiji-dollar payment
 instruction), `bank`, `branch`, `payName`, `bsb`, `acct`, `ifsc`, and `swift`.
 Private bank details must be configured in production; they are not stored in this
 public repository.

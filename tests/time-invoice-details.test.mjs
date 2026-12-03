@@ -30,6 +30,9 @@ test('Bharath private override changes Bharath only', () => {
   const baseline = resolveTimeAgentDetails({});
   const details = resolveTimeAgentDetails({
     TIME_BHARATH_DETAILS: JSON.stringify({
+      name: 'Example Legal Name',
+      lines: ['Example Street', 'Example City 000000'],
+      phone: '0000000000',
       email: 'private@example.test',
       bank: 'Example Bank',
       branch: 'Example Branch',
@@ -39,6 +42,9 @@ test('Bharath private override changes Bharath only', () => {
     }),
   });
 
+  assert.equal(details.Bharath.name, 'Example Legal Name');
+  assert.deepEqual(details.Bharath.lines, ['Example Street', 'Example City 000000']);
+  assert.equal(details.Bharath.phone, '0000000000');
   assert.equal(details.Bharath.email, 'private@example.test');
   assert.equal(details.Bharath.branch, 'Example Branch');
   assert.equal(details.Bharath.ifsc, 'EXAMPLE0000');
