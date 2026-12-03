@@ -25,19 +25,19 @@ function render(name,counts,stale=false) {
 }
 test('eight-job day shows separate four-job hard caps and a DO NOT BOOK warning when full',()=>{
  const {sessions}=render('Nigel',{AM:4,PM:4,unknown:0});
- assert.equal(sessions[0].textContent,'AM 4/4');assert.equal(sessions[1].textContent,'PM 4/4');
+ assert.equal(sessions[0].textContent,'4/4');assert.equal(sessions[1].textContent,'4/4');
  for(const session of sessions){assert.match(session.className,/full/);assert.match(session.title,/DO NOT BOOK/);}
 });
 test('ten jobs in AM is overbooked by six even when PM is empty',()=>{
  const {sessions}=render('Nigel',{AM:10,PM:0,unknown:0});
- assert.match(sessions[0].className,/overbooked/);assert.equal(sessions[0].children[0].textContent,'OVER +6');
- assert.match(sessions[0].title,/move 6 jobs/);assert.equal(sessions[1].textContent,'PM 0/4');
+ assert.match(sessions[0].className,/overbooked/);assert.equal(sessions[0].children[0].textContent,'+6');
+ assert.match(sessions[0].title,/move 6 jobs/);assert.equal(sessions[1].textContent,'0/4');
  assert.doesNotMatch(sessions[1].className,/full|overbooked/);
 });
 test('John keeps his seven-job daily limit split four AM and three PM',()=>{
  const {sessions}=render('John',{AM:4,PM:2,unknown:0});
- assert.equal(sessions[0].textContent,'AM 4/4');assert.match(sessions[0].title,/FULL/);
- assert.equal(sessions[1].textContent,'PM 2/3');assert.match(sessions[1].title,/1 spaces left/);
+ assert.equal(sessions[0].textContent,'4/4');assert.match(sessions[0].title,/FULL/);
+ assert.equal(sessions[1].textContent,'2/3');assert.match(sessions[1].title,/1 spaces left/);
 });
 test('missing and stale counts warn staff to check rather than claiming empty sessions',()=>{
  for(const counts of [null,{AM:0,PM:0,unknown:0}]) {

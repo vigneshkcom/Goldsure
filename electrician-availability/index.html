@@ -5,205 +5,258 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Electrician availability - December 2026</title>
 <style>
-  :root{--bg:#f6f7f9;--cell:#fff;--line:#e2e5ea;--text:#1f2430;--muted:#8a909c}
+  :root{
+    --bg:#f4f6f9;--card:#fff;--line:#e5e8ee;--hair:#eef1f5;--text:#1e2533;--muted:#6b7485;--faint:#9aa2b1;
+    --accent:#2f4bc4;--accent-soft:#eef2ff;
+    --open-bg:#f2f4f7;--open-ink:#3a4354;
+    --full-bg:#fdecec;--full-ink:#b42318;--full-ring:#f5b5b0;
+    --over-bg:#d92d20;--over-ink:#fff;
+    --warn-bg:#fff7e0;--warn-ink:#8a5300;
+  }
   *{box-sizing:border-box}
-  body{margin:0;padding:24px;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-  .wrap{max-width:1480px;margin:0 auto}
-  .page-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start}
-  .main-content{min-width:0}
-  .search-area{margin-left:264px;margin-bottom:16px}
-  .base-map{display:inline-block;margin-top:8px;padding:5px 9px;border:1px solid #b1b7c2;border-radius:5px;color:#2f4bc4;font-size:12px;font-weight:600;text-decoration:none;background:#fff}
-  .base-map:hover,.base-map:focus-visible{background:#eef2ff;border-color:#2f4bc4}
-  .booking-policy{margin:12px 0;color:#991b1b;font-size:13px;line-height:1.5}
-  .session-counts{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:3px}
-  .session{padding:3px;border-radius:3px;background:#ffffff99;font-size:10px;line-height:1.3;white-space:normal;font-variant-numeric:tabular-nums}
-  .session strong{display:block;font-size:9px}
-  .session.full{background:#fee2e2;color:#991b1b;box-shadow:inset 0 0 0 1px #ef4444}
-  .session.overbooked{background:#b91c1c;color:#fff;box-shadow:none}
-  .session.unknown,.session-warning{color:#92400e;background:#fef3c7}
-  .session-warning{flex-basis:100%;padding:3px;border-radius:3px;font-size:9px;white-space:normal}
-  @media(max-width:780px){.search-area{margin-left:0}}
-  @media(max-width:520px){.session-counts{grid-template-columns:1fr}.session{font-size:9px}.session strong{display:inline;margin-left:3px;font-size:8px}}
-  @media print{.search-area{margin-left:202px}.base-map{display:none}}
-  .bases{padding:16px;background:var(--cell);border:1px solid var(--line);border-radius:8px}
-  .bases h2{font-size:15px;margin:0 0 14px}
-  .base-list{list-style:none;padding:0;margin:0;display:grid;gap:12px}
-  .base-list li+li{padding-top:12px;border-top:1px solid var(--line)}
-  .base-list .chip{display:inline-block;font-size:12px;padding:4px 8px}
-  .base-address{margin:6px 0 0;font-size:13px;line-height:1.5;color:#555d6a}
-  @media(max-width:780px){.page-layout{grid-template-columns:minmax(0,1fr)}.bases{order:2}.base-list{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px}.base-list li+li{padding-top:0;border-top:0}}
-  @media print{.page-layout{grid-template-columns:190px minmax(0,1fr);gap:12px}.bases{padding:10px}.base-address{font-size:11px}}
-  h1{font-size:20px;margin:0 0 4px}
-  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
-  .chip{font-size:12px;font-weight:600;padding:4px 12px;border-radius:6px;display:block;white-space:nowrap}
-  .Gurdip{background:#dbe4ff;color:#2f4bc4}
-  .Josh{background:#d9f5e1;color:#1f7a3a}
-  .Alex{background:#ead9fb;color:#7a2fc4}
-  .Mason{background:#fdefc2;color:#8a5a00}
-  .Nigel{background:#d9f4e5;color:#17643c}
-  .Peter{background:#d4f1f4;color:#146570}
-  .John{background:#ffe1ce;color:#8b3e14}
-  .Closed{background:#fbd9d9;color:#b02a2a}
-  .months{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:24px;align-items:start}
-  .month h2{text-align:center;font-size:17px;margin:0 0 10px}
-  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
-  .dow{text-align:center;font-size:11px;font-weight:600;color:var(--muted);padding:4px 0}
-  .day{background:var(--cell);border:1px solid var(--line);border-radius:6px;min-height:84px;padding:5px;display:flex;flex-direction:column;gap:3px}
-  .day.off{background:#eceef2;border-color:#e6e8ec}
-  .day.empty{visibility:hidden}
-  .n{font-size:11px;font-weight:600;color:#555}
-  .day.off .n{color:var(--muted)}
-  .day .chip{font-size:10.5px;padding:2px 6px;border-radius:4px;overflow:hidden;text-overflow:ellipsis}
-  .tbc{font-size:10.5px;color:var(--muted)}
-  @media(max-width:900px){.months{grid-template-columns:1fr}}
-  @media(max-width:520px){body{padding:12px}.day{min-height:64px;padding:3px}.day .chip{font-size:9px;padding:1px 3px}.grid{gap:3px}}
-  @media print{body{background:#fff;padding:8px}.months{grid-template-columns:1fr 1fr;gap:12px}.day{min-height:70px}}
+  html,body{margin:0}
+  body{padding:12px 16px;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{display:flex;flex-direction:column;gap:10px}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  button,input,select{font:inherit;color:inherit}
 
-  .checker{margin:0 0 20px;padding:16px;background:var(--cell);border:1px solid var(--line);border-radius:8px}
-  .checker h2{font-size:16px;margin:0 0 12px}
-  .fields{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
-  .fields label{display:grid;gap:4px;font-size:14px;font-weight:600}
-  .fields input,.fields select,.fields button{min-height:40px;padding:7px 10px;border:1px solid #b1b7c2;border-radius:5px;background:#fff;color:var(--text);font:inherit}
-  .fields button{background:#2f4bc4;border-color:#2f4bc4;color:#fff;cursor:pointer}
-  .fields button:disabled{opacity:.65}
-  .status{margin:8px 0;color:#555d6a;font-size:14px}
+  /* Worker colours: --dot marks the person, --ink is their readable name colour. */
+  .Gurdip{--dot:#4f6ef7;--ink:#2f4bc4}
+  .Josh{--dot:#22a55a;--ink:#1f7a3a}
+  .Alex{--dot:#9b51e0;--ink:#7a2fc4}
+  .Mason{--dot:#e0a400;--ink:#8a5a00}
+  .Nigel{--dot:#7cb518;--ink:#4d7c0f}
+  .Peter{--dot:#14b8c4;--ink:#146570}
+  .John{--dot:#f2711c;--ink:#a8420f}
+
+  /* ---------- Top bar ---------- */
+  .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:8px 10px 8px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+  .title-block{min-width:0;margin-right:auto}
+  .title-block h1{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
+  .status{margin:1px 0 0;color:var(--muted);font-size:12px}
   .status:empty{display:none}
-  .results{width:100%;margin-top:12px;border-collapse:collapse;font-size:14px}
-  .results th,.results td{padding:8px;text-align:left;border-bottom:1px solid var(--line)}
-  .day .chip{display:flex;justify-content:space-between;gap:2px}
-  .chip-name{overflow:hidden;text-overflow:ellipsis}
-  .chip-count{flex:none;font-variant-numeric:tabular-nums}
-  .battery-note{display:block;font-size:10px;font-weight:700;white-space:normal}
-  .day .chip{flex-wrap:wrap}
-  .battery-note{flex-basis:100%}
-  .priority-note{display:block;margin-top:4px;font-size:12px;color:#555d6a}
-  .route-arrow{margin-left:8px;border:1px solid #b1b7c2;border-radius:5px;background:#fff;color:#2f4bc4;padding:3px 8px;cursor:pointer;font-size:17px}
-  .route-arrow:hover{background:#eef2ff}
-  .unavailable{color:#6b7280;background:#f8fafc}
-  .restriction{display:block;color:#9a3412;font-weight:700}
-  .day .chip.full{box-shadow:inset 0 0 0 1px currentColor}
-  .day .chip.full .chip-count{font-weight:800}
-  .day .chip.unavailable-day{background:#fee2e2;color:#991b1b;box-shadow:inset 0 0 0 1px #b91c1c}
-  .day .chip.unavailable-day .chip-name{font-weight:800;white-space:normal;overflow:visible}
-  .day .chip.unavailable-day .battery-note{font-size:11px;line-height:1.3}
-  .results tr.unavailable-day{background:#fff1f2;color:#991b1b;font-weight:600}
-  @media print{.checker{display:none}}
+  .search{display:flex;align-items:center;gap:8px}
+  .search label{display:block}
+  .search input,.search select{height:34px;padding:0 10px;border:1px solid #cfd5df;border-radius:7px;background:#fff}
+  .search input{width:230px}
+  .search input:focus,.search select:focus,.search button:focus-visible,.popover summary:focus-visible{outline:2px solid #9db0ff;outline-offset:1px;border-color:var(--accent)}
+  .search button{height:34px;padding:0 14px;border:0;border-radius:7px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer;white-space:nowrap}
+  .search button:hover{background:#2840a8}
+  .search button:disabled{opacity:.65;cursor:progress}
+  .tools{display:flex;gap:6px}
 
-  /* Use horizontal room for the calendar; tools and addresses scroll separately. */
-  body{padding:12px 16px}
-  .wrap{max-width:none}
-  .page-header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-bottom:12px;min-height:36px}
-  .page-header h1{margin:0}
-  .page-header .legend{margin:0}
-  .page-header .status{margin:0 0 0 auto;max-width:560px}
-  .page-layout{grid-template-columns:240px minmax(0,1fr);gap:16px}
-  .sidebar{display:grid;gap:12px;align-content:start;max-height:calc(100dvh - 80px);overflow-y:auto;scrollbar-width:thin;padding-right:4px}
-  .checker,.rules{margin:0;border:1px solid var(--line);border-radius:8px;background:#fff;padding:12px}
-  .checker summary,.rules summary{font-size:14px;font-weight:700;cursor:pointer}
-  .checker[open] summary,.rules[open] summary{margin-bottom:12px}
-  .checker .fields{display:grid;gap:12px}
-  .checker .fields input,.checker .fields select,.checker .fields button{width:100%;min-width:0;max-width:100%}
-  .rules summary{color:#991b1b}
-  .booking-policy{margin:0}
-  .months{grid-template-columns:1fr}
-  .day-workers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:start}
-  .day .chip{min-width:0;align-self:start}
-  .chip-name{min-width:0}
-  #search-results{width:min(1100px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:10px;color:var(--text)}
-  #search-results::backdrop{background:#1f243066}
+  /* Pop-over panels (booking rules, base addresses) */
+  .popover{position:relative}
+  .popover summary{list-style:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:1px solid #cfd5df;border-radius:7px;background:#fff;font-weight:600;cursor:pointer;white-space:nowrap;user-select:none}
+  .popover summary::-webkit-details-marker{display:none}
+  .popover summary::after{content:"";width:6px;height:6px;margin-top:-3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);opacity:.6}
+  .popover[open] summary{background:var(--accent-soft);border-color:#b9c6fb}
+  .popover summary:hover{background:#f7f8fb}
+  .rules summary{color:var(--full-ink)}
+  .popover-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px #1e253326;padding:14px 16px}
+  .rules .popover-panel{width:340px}
+  .booking-policy{margin:0;color:#7a1d14;line-height:1.5}
+  .bases .popover-panel{width:min(560px,calc(100vw - 32px))}
+  .bases h2{margin:0 0 10px;font-size:14px}
+  .base-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}
+  .base-address{margin:3px 0 4px 14px;color:var(--muted);font-size:12px;line-height:1.45}
+  .base-map{margin-left:14px;color:var(--accent);font-size:12px;font-weight:600;text-decoration:none}
+  .base-map:hover,.base-map:focus-visible{text-decoration:underline}
+
+  /* ---------- Legend row ---------- */
+  .subbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:0 4px}
+  .calendar-title{margin:0;font-size:16px;font-weight:700}
+  .legend,.key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+  .key{margin-left:auto;color:var(--muted);font-size:12px;gap:4px 12px}
+  .key span{display:inline-flex;align-items:center;gap:5px}
+  .key .session{min-width:0}
+  .legend .chip,.base-list .chip{display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600;white-space:nowrap}
+  .legend .chip::before,.base-list .chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot)}
+
+  /* ---------- Calendar ---------- */
+  .months{display:grid;gap:16px}
+  .month>h2{margin:0 0 6px;font-size:15px}
+  .months:not(:has(.month+.month))>.month>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+  .grid.quiet-sundays{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,.4fr)}
+  .dow{padding:0 2px;color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-align:left}
+  .day{min-width:0;min-height:84px;padding:6px 8px 4px;display:flex;flex-direction:column;gap:3px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+  .day.off{background:transparent;border-style:dashed;border-color:#dde1e8}
+  .day.empty{visibility:hidden}
+  .n{font-size:12px;font-weight:700;color:#3a4354;line-height:18px}
+  .n-dow{display:none}
+  .day.off .n{color:var(--faint);font-weight:600}
+  .day.today{border-color:#9db0ff;box-shadow:0 0 0 1px #9db0ff}
+  .day.today .n{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;color:var(--accent)}
+  .day.today .n::after{content:"Today";padding:0 6px;border-radius:9px;background:var(--accent);color:#fff;font-size:10px;font-weight:600;line-height:16px}
+  .tbc{color:var(--faint);font-size:12px;font-style:italic}
+  .day .chip.Closed{align-self:flex-start;padding:1px 8px;border-radius:9px;background:#f1f3f6;color:var(--muted);font-size:11px;font-weight:600}
+
+  /* One aligned row per electrician: name | day total | AM | PM */
+  .day-workers{display:grid;grid-template-columns:minmax(3.6em,1fr) auto minmax(3.2em,auto) minmax(3.2em,auto);column-gap:5px}
+  .day-head{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;margin-bottom:1px}
+  .day-head .n{grid-column:1}
+  .col-label{color:var(--faint);font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:center}
+  .col-label:nth-child(2){text-align:right}
+  .day-workers .chip{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;row-gap:1px;padding:2px 0;border-top:1px solid var(--hair)}
+  .day-head+.chip{border-top:0}
+  .chip-name,.chip-count,.session-counts{grid-row:1}
+  .chip-name{grid-column:1;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;color:var(--ink);font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+  .chip-name::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--dot)}
+  .chip-count{grid-column:2;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;text-align:right}
+  .chip.full .chip-count{color:var(--full-ink);font-weight:700}
+  .session-counts{grid-column:3/5;display:grid;grid-template-columns:subgrid;align-items:center}
+  .session{display:block;padding:1px 6px;border-radius:5px;background:var(--open-bg);color:var(--open-ink);font-size:11px;line-height:16px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
+  .session strong{margin-left:4px;font-size:9px;font-weight:800;letter-spacing:.03em}
+  .session.overbooked strong{font-size:10.5px;letter-spacing:0}
+  .session.full{background:var(--full-bg);color:var(--full-ink);box-shadow:inset 0 0 0 1px var(--full-ring);font-weight:600}
+  .session.overbooked{background:var(--over-bg);color:var(--over-ink);font-weight:600;box-shadow:none}
+  .session.unknown{background:var(--warn-bg);color:var(--warn-ink)}
+  .battery-note,.session-warning{grid-column:1/-1;margin-left:12px;color:var(--muted);font-size:10.5px;line-height:1.3;white-space:normal}
+  .session-warning{color:var(--warn-ink)}
+  .day-workers .chip.unavailable-day{margin:2px 0;padding:3px 5px;border:0;border-radius:6px;background:var(--full-bg);box-shadow:inset 0 0 0 1px var(--full-ring)}
+  .chip.unavailable-day .chip-name{color:var(--full-ink);white-space:normal}
+  .chip.unavailable-day .battery-note{color:var(--full-ink);font-weight:600}
+
+  /* ---------- Search results dialog ---------- */
+  #search-results{width:min(1100px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:12px;color:var(--text);box-shadow:0 24px 60px #1e253340}
+  #search-results::backdrop{background:#1e253366}
   .results-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
   .results-heading h2{margin:0;font-size:18px}
-  .results-heading button{font:inherit;padding:7px 14px;background:#fff;border:1px solid #b1b7c2;border-radius:5px;cursor:pointer}
-  @media(max-width:1350px){.day-workers{grid-template-columns:1fr}}
-  @media(max-width:900px){.page-header .status{margin-left:0;max-width:none}.page-layout{grid-template-columns:210px minmax(0,1fr)}}
-  @media(max-width:780px){.page-layout{grid-template-columns:1fr}.sidebar{order:2;max-height:none;overflow:visible;padding-right:0}.bases{order:initial}.day-workers{grid-template-columns:1fr}}
-  @media print{body{padding:8px}.page-header{margin-bottom:8px}.sidebar{max-height:none;overflow:visible}.checker,.rules{display:none}.page-layout{grid-template-columns:190px minmax(0,1fr)}.day-workers{grid-template-columns:1fr}}
+  .results-heading button{padding:7px 14px;background:#fff;border:1px solid #cfd5df;border-radius:7px;cursor:pointer}
+  #search-results .status{font-size:14px;margin:8px 0}
+  .results{width:100%;margin-top:12px;border-collapse:collapse;font-size:14px}
+  .results th,.results td{padding:8px;text-align:left;border-bottom:1px solid var(--line)}
+  .results th{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  .priority-note{display:block;margin-top:4px;font-size:12px;color:var(--muted)}
+  .route-arrow{margin-left:8px;border:1px solid #cfd5df;border-radius:5px;background:#fff;color:var(--accent);padding:3px 8px;cursor:pointer;font-size:17px}
+  .route-arrow:hover{background:var(--accent-soft)}
+  .unavailable{color:#6b7280;background:#f8fafc}
+  .restriction{display:block;color:#9a3412;font-weight:700}
+  .results tr.unavailable-day{background:#fff1f2;color:#991b1b;font-weight:600}
 
-  .top-search{margin:0 0 8px 256px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;border:1px solid var(--line);border-radius:8px;background:#fff}
-  .top-search h2{margin:0;font-size:16px;white-space:nowrap}
-  .top-search .fields{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-  .top-search .fields label{display:flex;align-items:center;gap:8px}
-  .top-search input{width:240px}
-  .sidebar{max-height:calc(100dvh - 144px)}
-  @media(max-width:1100px){.top-search{margin-left:0}.top-search .fields label{display:grid;gap:4px}}
-  @media(max-width:780px){.sidebar{max-height:none}.top-search input{width:min(240px,100%)}}
-  @media print{.top-search{display:none}}
-
-  /* One full-width electrician row per day, with aligned daily and session counts. */
-  .day-workers{grid-template-columns:minmax(0,1fr)}
-  @media(min-width:1200px){
-    .day-workers .chip{display:grid;grid-template-columns:36px max-content minmax(0,1fr);align-items:center;gap:3px}
-    .day-workers .chip-name{grid-column:1;white-space:nowrap;overflow:visible;text-overflow:clip}
-    .day-workers .chip-count{grid-column:2}
-    .day-workers .session-counts{grid-column:3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;min-width:0}
-    .day-workers .session{padding:2px;line-height:1.3}
-    .day-workers .session strong{display:inline;margin-left:2px}
-    .day-workers .battery-note,.day-workers .session-warning{grid-column:1/-1}
-    .day-workers .unavailable-day .chip-name{grid-column:1/-1}
+  /* ---------- Fit the whole month on one screen ---------- */
+  @media (min-width:900px) and (min-height:560px){
+    body{height:100dvh;overflow:hidden}
+    .wrap{height:100%}
+    .main-content{flex:1;min-height:0;display:flex}
+    .months{flex:1;min-height:0;overflow:auto}
+    .months:not(:has(.month+.month))>.month{display:flex;flex-direction:column;min-height:0}
+    .months:not(:has(.month+.month)) .grid{flex:1;min-height:0;grid-template-rows:auto repeat(var(--weeks,5),minmax(min-content,1fr))}
+    .months:not(:has(.month+.month)) .day{min-height:0;overflow-y:auto;scrollbar-width:thin}
+  }
+  /* Narrower desktops: drop the FULL/OVER words; colour, outline and tooltips still carry them. */
+  @media (max-width:1399px) and (min-width:781px){
+    .day-workers .session.full strong,.day-workers .session.unknown strong{display:none}
+    .day-workers{column-gap:3px}
+    .day{padding:5px 6px 4px}
+    .session{padding:1px 4px}
+  }
+  @media (max-width:1180px){
+    .search input{width:170px}
+    .key{margin-left:0}
+  }
+  /* Phones: switch to a day list */
+  @media (max-width:780px){
+    body{padding:10px}
+    .topbar{padding:10px}
+    .search{flex-wrap:wrap;width:100%}
+    .search label:first-of-type{flex:1 1 100%}
+    .search label:nth-of-type(2){flex:1}
+    .search select{width:100%}
+    .search input{width:100%}
+    .tools{width:100%}
+    .popover{flex:1}
+    .popover summary{justify-content:center}
+    .popover-panel{position:fixed;left:10px;right:10px;top:auto;width:auto!important}
+    .base-list{grid-template-columns:1fr}
+    .grid,.grid.quiet-sundays{grid-template-columns:1fr}
+    .dow,.day.empty,.day.off:not(:has(.chip,.tbc)){display:none}
+    .n-dow{display:inline}
+    .day{min-height:0}
+  }
+  @media print{
+    body{padding:8px;background:#fff;height:auto;overflow:visible}
+    .search,.tools,.key{display:none}
+    .months:not(:has(.month+.month)) .day{overflow:visible}
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-<header class="page-header">
-  <h1>Electrician availability</h1>
-  <div class="legend">
-    <span class="chip Gurdip">Gurdip</span><span class="chip Josh">Josh</span>
-    <span class="chip Alex">Alex</span><span class="chip Mason">Mason</span>
-    <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span><span class="chip John">John</span>
+<header class="topbar">
+  <div class="title-block">
+    <h1>Electrician availability</h1>
+    <p id="counts-status" class="status" role="status"></p>
   </div>
-  <p id="counts-status" class="status" role="status"></p>
-</header>
-<section class="top-search" aria-labelledby="top-search-heading">
-  <h2 id="top-search-heading">Find available dates</h2>
-    <form id="checker-form" class="fields">
-      <label>Suburb or postcode
-        <input type="search" id="area" maxlength="100" placeholder="e.g. Coombabah or 4216">
+  <section class="top-search" aria-labelledby="top-search-heading">
+    <h2 id="top-search-heading" class="sr-only">Find available dates</h2>
+    <form id="checker-form" class="search">
+      <label><span class="sr-only">Suburb or postcode</span>
+        <input type="search" id="area" maxlength="100" placeholder="Suburb or postcode">
       </label>
-      <label>Job duration
+      <label><span class="sr-only">Job duration</span>
         <select id="job-duration">
-          <option value="30">30 minutes</option>
-          <option value="60" selected>60 minutes</option>
-          <option value="90">90 minutes</option>
-          <option value="120">120 minutes</option>
+          <option value="30">30 min job</option>
+          <option value="60" selected>60 min job</option>
+          <option value="90">90 min job</option>
+          <option value="120">120 min job</option>
         </select>
       </label>
       <button id="check-button" type="submit">Find electricians</button>
     </form>
-</section>
-
-  <div class="page-layout">
-    <aside class="sidebar" aria-label="Scheduling tools and electrician addresses">
-      <details class="rules">
-        <summary>FULL means DO NOT BOOK</summary>
-  <p class="booking-policy"><strong>Hard booking limits: FULL means DO NOT BOOK.</strong> AM and PM have separate caps. An 8-job day allows 4 AM and 4 PM. Spare space in one session cannot be transferred to the other. Move excess bookings before adding more.</p>
-      </details>
-    <section class="bases" aria-labelledby="bases-heading">
-      <h2 id="bases-heading">Electrician base addresses</h2>
-      <ul class="base-list">
-        <li><span class="chip Gurdip">Gurdip Singh</span><p class="base-address">56 Madden Road<br>Mango Hill QLD 4509</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=56%20Madden%20Road%2C%20Mango%20Hill%20QLD%204509%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Gurdip Singh">View map ↗</a></li>
-        <li><span class="chip Josh">Joshua Brindley</span><p class="base-address">15 Andalucia Street<br>Bray Park QLD 4500</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=15%20Andalucia%20Street%2C%20Bray%20Park%20QLD%204500%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Joshua Brindley">View map ↗</a></li>
-        <li><span class="chip Alex">Alex Symonds</span><p class="base-address">19 Flinders Street<br>D’Aguilar QLD 4514</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=19%20Flinders%20Street%2C%20D%E2%80%99Aguilar%20QLD%204514%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Alex Symonds">View map ↗</a></li>
-        <li><span class="chip Mason">Mason Adams</span><p class="base-address">54 Doubleview Drive<br>Elanora QLD 4221</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=54%20Doubleview%20Drive%2C%20Elanora%20QLD%204221%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Mason Adams">View map ↗</a></li>
-        <li><span class="chip Nigel">Nigel Green</span><p class="base-address">17 Campbell Street<br>Woodend QLD 4305</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=17%20Campbell%20Street%2C%20Woodend%20QLD%204305%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Nigel Green">View map ↗</a></li>
-        <li><span class="chip Peter">Peter Bakker</span><p class="base-address">12/10 Park Avenue<br>East Brisbane QLD 4169</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=12%2F10%20Park%20Avenue%2C%20East%20Brisbane%20QLD%204169%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Peter Bakker">View map ↗</a></li>
-        <li><span class="chip John">John Willoughby</span><p class="base-address">177B Preston Road<br>Manly West QLD 4179</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=177B%20Preston%20Road%2C%20Manly%20West%20QLD%204179%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for John Willoughby">View map ↗</a></li>
-      </ul>
-    </section>
-
-    </aside>
-    <main class="main-content">
-      <div class="months" id="months"></div>
-    </main>
+  </section>
+  <div class="tools">
+    <details class="popover rules">
+      <summary>Booking rules</summary>
+      <div class="popover-panel">
+        <p class="booking-policy"><strong>Hard booking limits: FULL means DO NOT BOOK.</strong> AM and PM have separate caps. An 8-job day allows 4 AM and 4 PM. Spare space in one session cannot be transferred to the other. Move excess bookings before adding more.</p>
+      </div>
+    </details>
+    <details class="popover bases">
+      <summary>Base addresses</summary>
+      <section class="popover-panel" aria-labelledby="bases-heading">
+        <h2 id="bases-heading">Electrician base addresses</h2>
+        <ul class="base-list">
+          <li><span class="chip Gurdip">Gurdip Singh</span><p class="base-address">56 Madden Road, Mango Hill QLD 4509</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=56%20Madden%20Road%2C%20Mango%20Hill%20QLD%204509%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Gurdip Singh">View map ↗</a></li>
+          <li><span class="chip Josh">Joshua Brindley</span><p class="base-address">15 Andalucia Street, Bray Park QLD 4500</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=15%20Andalucia%20Street%2C%20Bray%20Park%20QLD%204500%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Joshua Brindley">View map ↗</a></li>
+          <li><span class="chip Alex">Alex Symonds</span><p class="base-address">19 Flinders Street, D’Aguilar QLD 4514</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=19%20Flinders%20Street%2C%20D%E2%80%99Aguilar%20QLD%204514%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Alex Symonds">View map ↗</a></li>
+          <li><span class="chip Mason">Mason Adams</span><p class="base-address">54 Doubleview Drive, Elanora QLD 4221</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=54%20Doubleview%20Drive%2C%20Elanora%20QLD%204221%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Mason Adams">View map ↗</a></li>
+          <li><span class="chip Nigel">Nigel Green</span><p class="base-address">17 Campbell Street, Woodend QLD 4305</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=17%20Campbell%20Street%2C%20Woodend%20QLD%204305%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Nigel Green">View map ↗</a></li>
+          <li><span class="chip Peter">Peter Bakker</span><p class="base-address">12/10 Park Avenue, East Brisbane QLD 4169</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=12%2F10%20Park%20Avenue%2C%20East%20Brisbane%20QLD%204169%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Peter Bakker">View map ↗</a></li>
+          <li><span class="chip John">John Willoughby</span><p class="base-address">177B Preston Road, Manly West QLD 4179</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=177B%20Preston%20Road%2C%20Manly%20West%20QLD%204179%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for John Willoughby">View map ↗</a></li>
+        </ul>
+      </section>
+    </details>
   </div>
-  <dialog id="search-results" aria-labelledby="search-results-heading">
-    <div class="results-heading"><h2 id="search-results-heading">Electricians matching your area</h2><button type="button" id="close-results">Close</button></div>
-    <p id="checker-status" class="status" role="status"></p>
-    <table id="results" class="results" hidden>
-      <thead><tr><th>Date</th><th>Electrician / alarm type</th><th>Availability</th><th>AM / PM</th><th>Booked area</th></tr></thead>
-      <tbody id="results-body"></tbody>
-    </table>
-  </dialog>
+</header>
+
+<div class="subbar">
+  <h2 id="calendar-title" class="calendar-title">December 2026</h2>
+  <div class="legend" aria-label="Electricians">
+    <span class="chip Gurdip">Gurdip</span><span class="chip Josh">Josh</span>
+    <span class="chip Alex">Alex</span><span class="chip Mason">Mason</span>
+    <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span><span class="chip John">John</span>
+  </div>
+  <div class="key" aria-label="How to read the counts">
+    <span>Jobs booked / limit:</span>
+    <span><span class="session">2/4</span> space left</span>
+    <span><span class="session full">4/4<strong>FULL</strong></span> do not book</span>
+    <span><span class="session overbooked">5/4<strong>+1</strong></span> over limit, move jobs</span>
+  </div>
+</div>
+
+<main class="main-content">
+  <div class="months" id="months"></div>
+</main>
+<dialog id="search-results" aria-labelledby="search-results-heading">
+  <div class="results-heading"><h2 id="search-results-heading">Electricians matching your area</h2><button type="button" id="close-results">Close</button></div>
+  <p id="checker-status" class="status" role="status"></p>
+  <table id="results" class="results" hidden>
+    <thead><tr><th>Date</th><th>Electrician / alarm type</th><th>Availability</th><th>AM / PM</th><th>Booked area</th></tr></thead>
+    <tbody id="results-body"></tbody>
+  </table>
+</dialog>
 </div>
 <script type="module">
 import { verifyRouteCandidates } from '/electrician-availability/route-check.js';
@@ -248,9 +301,10 @@ function setSessionCounts(element, name, windowCounts, stale = false) {
     const known = Number.isInteger(count) && !stale;
     const full = known && count >= limits[window];
     const excess = known ? Math.max(0, count - limits[window]) : 0;
-    const status = excess ? 'OVER +' + excess : full ? 'FULL' : !known ? 'CHECK' : '';
+    // The AM / PM column headings sit on the day's date line, so each pill only shows booked/limit.
+    const status = excess ? '+' + excess : full ? 'FULL' : !known ? 'CHECK' : '';
     const session = createElement('span', 'session' + (excess ? ' overbooked' : full ? ' full' : !known ? ' unknown' : ''),
-      window + ' ' + (count ?? '-') + '/' + limits[window]);
+      (count ?? '-') + '/' + limits[window]);
     if (status) session.appendChild(createElement('strong', '', status));
     session.title = window + ': ' + (count ?? 'Unknown') + ' booked / maximum ' + limits[window] +
       (excess ? '. OVERBOOKED: move ' + excess + ' job' + (excess === 1 ? '' : 's') + '. DO NOT BOOK.' :
@@ -289,28 +343,44 @@ function setCount(element, count, name, windowCounts, stale = false) {
 }
 
 const countElements = new Map();
+const todayKey = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Australia/Brisbane', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(new Date());
+const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 function renderCalendar() {
   const start = getAvailabilityStartDate();
+  const shownMonths = [];
   for (const { name, month, days, firstDay = 1 } of months) {
     if (dateKey(month, days) < start) continue;
+    shownMonths.push(name);
     const panel = createElement('div', 'month');
     const grid = createElement('div', 'grid');
     panel.append(createElement('h2', '', name), grid);
     weekdayLabels.forEach(label => grid.appendChild(createElement('div', 'dow', label)));
+    const cells = [];
+    let sundayWork = false;
     const leadingDays = (new Date(year, month - 1, firstDay).getDay() + 6) % 7;
-    for (let i = 0; i < leadingDays; i++) grid.appendChild(createElement('div', 'day empty'));
+    for (let i = 0; i < leadingDays; i++) cells.push(createElement('div', 'day empty'));
     for (let day = firstDay; day <= days; day++) {
       if (dateKey(month, day) < start) {
-        grid.appendChild(createElement('div', 'day empty'));
+        cells.push(createElement('div', 'day empty'));
         continue;
       }
       const configured = availability[month + '-' + day];
       const unavailable = Object.keys(unavailableDays[dateKey(month, day)] || {});
       const workers = unavailable.length ? [...new Set([...(Array.isArray(configured) ? configured : []), ...unavailable])] : configured;
-      const cell = createElement('div', workers ? 'day' : 'day off');
-      cell.appendChild(createElement('span', 'n', day));
+      const weekday = new Date(year, month - 1, day).getDay();
+      if (weekday === 0 && Array.isArray(workers)) sundayWork = true;
+      const cell = createElement('div', (workers ? 'day' : 'day off') + (dateKey(month, day) === todayKey ? ' today' : ''));
+      const dayNumber = createElement('span', 'n');
+      dayNumber.append(createElement('span', 'n-dow', weekdayNames[weekday] + ' '), String(day));
       if (Array.isArray(workers)) {
         const workerList = createElement('div', 'day-workers');
+        const head = createElement('div', 'day-head');
+        head.append(dayNumber, createElement('span', 'col-label', 'Day'),
+          createElement('span', 'col-label', 'AM'), createElement('span', 'col-label', 'PM'));
+        workerList.appendChild(head);
         cell.appendChild(workerList);
         for (const worker of workers) {
           const warning = unavailableFor(dateKey(month, day), worker);
@@ -329,16 +399,39 @@ function renderCalendar() {
           setCount(count, null, worker);
           workerList.appendChild(chip);
         }
-      } else if (workers === 'Closed') {
-        cell.appendChild(createElement('span', 'chip Closed', workers));
-      } else if (workers === 'TBC') {
-        cell.appendChild(createElement('span', 'tbc', workers));
+      } else {
+        cell.appendChild(dayNumber);
+        if (workers === 'Closed') cell.appendChild(createElement('span', 'chip Closed', workers));
+        else if (workers === 'TBC') cell.appendChild(createElement('span', 'tbc', workers));
       }
-      grid.appendChild(cell);
+      cells.push(cell);
     }
+    // Drop whole weeks that are already in the past so the month fits on one screen.
+    let weeks = 0;
+    for (let i = 0; i < cells.length; i += 7) {
+      const week = cells.slice(i, i + 7);
+      if (week.every(cell => cell.classList.contains('empty'))) continue;
+      grid.append(...week);
+      weeks++;
+    }
+    grid.style.setProperty('--weeks', weeks);
+    if (!sundayWork) grid.classList.add('quiet-sundays');
     monthsRoot.appendChild(panel);
   }
+  $('calendar-title').textContent = shownMonths.join(' – ') || 'Electrician availability';
 }
+
+// Close an open pop-over when clicking elsewhere or pressing Escape.
+const popovers = [...document.querySelectorAll('details.popover')];
+document.addEventListener('click', event => {
+  for (const popover of popovers) if (popover.open && !popover.contains(event.target)) popover.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') popovers.forEach(popover => { popover.open = false; });
+});
+popovers.forEach(popover => popover.addEventListener('toggle', () => {
+  if (popover.open) popovers.forEach(other => { if (other !== popover) other.open = false; });
+}));
 
 function clearResults(message = '') {
   resultsTable.hidden = true;
