@@ -17,7 +17,7 @@
   *{box-sizing:border-box}
   html,body{margin:0}
   body{padding:12px 16px;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-  .wrap{display:flex;flex-direction:column;gap:10px;max-width:1560px;margin:0 auto}
+  .wrap{display:flex;flex-direction:column;gap:10px;max-width:1720px;margin:0 auto}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   button,input,select{font:inherit;color:inherit}
 
@@ -77,12 +77,12 @@
 
   /* ---------- Calendar ---------- */
   /* --pill and --gap are shared by the weekday header and every worker row so AM / PM line up in columns. */
-  .months{display:grid;gap:16px;--pill:58px;--gap:6px}
+  .months{display:grid;gap:16px;--pill:52px;--daycol:36px;--gap:6px}
   .month>h2{margin:0 0 6px;font-size:15px}
   .months:not(:has(.month+.month))>.month>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
   .grid.quiet-sundays{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,.35fr)}
-  .dow{display:grid;grid-template-columns:minmax(0,1fr) var(--pill) var(--pill);column-gap:var(--gap);align-items:end;padding:0 11px 2px;color:var(--muted);font-size:12px;font-weight:600}
+  .dow{display:grid;grid-template-columns:minmax(0,1fr) var(--daycol) var(--pill) var(--pill);column-gap:var(--gap);align-items:end;padding:0 11px 2px;color:var(--muted);font-size:12px;font-weight:600}
   .quiet-sundays .dow:nth-child(7) .dow-col{display:none}
   .dow-col{text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--faint)}
   .day{min-width:0;min-height:64px;padding:7px 10px 8px;display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px}
@@ -97,20 +97,21 @@
   .tbc{color:var(--faint);font-size:13px;font-style:italic}
   .day .chip.Closed{align-self:flex-start;padding:2px 9px;border-radius:9px;background:#eceef2;color:var(--muted);font-size:12px;font-weight:600}
 
-  /* One row per electrician: name | AM | PM */
-  .day-workers{display:grid;grid-template-columns:minmax(0,1fr) var(--pill) var(--pill);column-gap:var(--gap)}
+  /* One row per electrician: name | day total | AM | PM */
+  .day-workers{display:grid;grid-template-columns:minmax(0,1fr) var(--daycol) var(--pill) var(--pill);column-gap:var(--gap)}
   .day-head{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;margin-bottom:2px}
   .day-head .n{grid-column:1}
   .col-label{display:none;color:var(--faint);font-size:10px;font-weight:700;letter-spacing:.06em;text-align:center}
   .day-workers .chip{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;row-gap:2px;padding:3px 0;border-top:1px solid var(--hair)}
   .day-workers .chip{position:relative}
   .day-head+.chip{border-top:0}
-  .chip-name,.session-counts{grid-row:1}
   .chip-name{grid-column:1;display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;color:var(--ink);font-size:14px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
   .chip-name::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot)}
-  /* The day total is AM + PM; it stays for screen readers and the name tooltip. */
-  .chip-count{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  .session-counts{grid-column:2/4;display:grid;grid-template-columns:subgrid;align-items:center}
+  .chip-name,.chip-count,.session-counts{grid-row:1}
+  .chip-count{grid-column:2;color:var(--text);font-size:13px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+  .chip.full .chip-count{color:var(--full-ink);font-weight:600}
+  .chip.over-day .chip-count{color:#d92d20;font-weight:800}
+  .session-counts{grid-column:3/5;display:grid;grid-template-columns:subgrid;align-items:center}
   .session{display:block;border-radius:6px;background:var(--open-bg);color:var(--open-ink);font-size:13px;font-weight:700;line-height:22px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
   .session strong{margin-left:3px;font-size:12px;font-weight:800}
   .session.full{background:var(--full-bg);color:var(--full-ink);font-weight:600}
@@ -121,7 +122,7 @@
   .session-warning{color:var(--warn-ink);font-weight:600}
   .day-workers .chip.unavailable-day{margin:2px 0;padding:4px 6px;border:0;border-radius:6px;background:#fdecec}
   .chip.unavailable-day .chip-name{color:#b42318;white-space:normal}
-  .chip.unavailable-day .chip-count{position:static;width:auto;height:auto;clip:auto;grid-column:2/4;grid-row:1;color:#b42318;font-size:12px;font-weight:700;text-align:center}
+  .chip.unavailable-day .chip-count{grid-column:2/5;color:#b42318;font-size:12px;font-weight:700;text-align:center}
   .chip.unavailable-day .battery-note{color:#b42318;font-weight:600}
 
   /* ---------- Search results dialog ---------- */
@@ -157,13 +158,24 @@
     .day{gap:2px;padding-top:5px;padding-bottom:6px}
   }
   /* Smaller laptops: tighten spacing a little. */
-  @media (max-width:1399px) and (min-width:781px){
-    .months{--pill:52px;--gap:4px}
+  @media (max-width:1679px) and (min-width:781px){
+    .months{--pill:43px;--daycol:32px;--gap:3px}
+    .grid.quiet-sundays{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,.22fr)}
+    .chip-name::before{width:6px;height:6px}
+    .session,.chip-count{font-size:12px}
+    .session strong{font-size:11px;margin-left:2px}
     .grid{gap:6px}
     .day{padding:6px 8px 7px}
     .dow{padding:0 9px 2px}
-    .chip-name{font-size:13px;gap:5px}
+    .chip-name{font-size:13px;gap:4px}
     .battery-note,.session-warning{margin-left:13px}
+  }
+  @media (max-width:1320px) and (min-width:781px){
+    .months{--pill:40px;--daycol:30px;--gap:2px}
+    .day{padding:5px 6px 6px}
+    .dow{padding:0 7px 2px}
+    .chip-name{font-size:12.5px}
+    .session,.chip-count{font-size:11.5px}
   }
   @media (max-width:1180px){
     .search input{width:170px}
@@ -339,7 +351,7 @@ function setCount(element, count, name, windowCounts, stale = false) {
     element.textContent = count == null ? 'Jobs unknown' : count + ' booked';
     element.title = unavailable + (count == null ? ' Booked-job count unavailable.' : ' ' + count + ' jobs still booked.');
     element.setAttribute('aria-label', element.title);
-    element.parentElement.classList.remove('full');
+    element.parentElement.classList.remove('full', 'over-day');
     return;
   }
   const limit = bookingLimit(date, name);
@@ -355,6 +367,7 @@ function setCount(element, count, name, windowCounts, stale = false) {
   element.setAttribute('aria-label', element.title);
   element.parentElement.querySelector('.chip-name')?.setAttribute('title', element.title);
   element.parentElement.classList.toggle('full', full);
+  element.parentElement.classList.toggle('over-day', Number.isInteger(count) && limit != null && count > limit);
 }
 
 const countElements = new Map();
@@ -376,7 +389,8 @@ function renderCalendar() {
     weekdayLabels.forEach(label => {
       const heading = createElement('div', 'dow');
       heading.appendChild(createElement('span', '', label));
-      heading.append(createElement('span', 'dow-col', 'AM'), createElement('span', 'dow-col', 'PM'));
+      heading.append(createElement('span', 'dow-col', 'Day'), createElement('span', 'dow-col', 'AM'),
+        createElement('span', 'dow-col', 'PM'));
       grid.appendChild(heading);
     });
     const cells = [];
@@ -399,7 +413,8 @@ function renderCalendar() {
       if (Array.isArray(workers)) {
         const workerList = createElement('div', 'day-workers');
         const head = createElement('div', 'day-head');
-        head.append(dayNumber, createElement('span', 'col-label', 'AM'), createElement('span', 'col-label', 'PM'));
+        head.append(dayNumber, createElement('span', 'col-label', 'Day'),
+          createElement('span', 'col-label', 'AM'), createElement('span', 'col-label', 'PM'));
         workerList.appendChild(head);
         cell.appendChild(workerList);
         for (const worker of workers) {
