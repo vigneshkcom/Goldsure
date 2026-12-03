@@ -11,6 +11,20 @@
   .wrap{max-width:1480px;margin:0 auto}
   .page-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start}
   .main-content{min-width:0}
+  .search-area{margin-left:264px;margin-bottom:16px}
+  .base-map{display:inline-block;margin-top:8px;padding:5px 9px;border:1px solid #b1b7c2;border-radius:5px;color:#2f4bc4;font-size:12px;font-weight:600;text-decoration:none;background:#fff}
+  .base-map:hover,.base-map:focus-visible{background:#eef2ff;border-color:#2f4bc4}
+  .booking-policy{margin:12px 0;color:#991b1b;font-size:13px;line-height:1.5}
+  .session-counts{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:3px}
+  .session{padding:3px;border-radius:3px;background:#ffffff99;font-size:10px;line-height:1.3;white-space:normal;font-variant-numeric:tabular-nums}
+  .session strong{display:block;font-size:9px}
+  .session.full{background:#fee2e2;color:#991b1b;box-shadow:inset 0 0 0 1px #ef4444}
+  .session.overbooked{background:#b91c1c;color:#fff;box-shadow:none}
+  .session.unknown,.session-warning{color:#92400e;background:#fef3c7}
+  .session-warning{flex-basis:100%;padding:3px;border-radius:3px;font-size:9px;white-space:normal}
+  @media(max-width:780px){.search-area{margin-left:0}}
+  @media(max-width:520px){.session-counts{grid-template-columns:1fr}.session{font-size:9px}.session strong{display:inline;margin-left:3px;font-size:8px}}
+  @media print{.search-area{margin-left:202px}.base-map{display:none}}
   .bases{padding:16px;background:var(--cell);border:1px solid var(--line);border-radius:8px}
   .bases h2{font-size:15px;margin:0 0 14px}
   .base-list{list-style:none;padding:0;margin:0;display:grid;gap:12px}
@@ -30,7 +44,7 @@
   .Peter{background:#d4f1f4;color:#146570}
   .John{background:#ffe1ce;color:#8b3e14}
   .Closed{background:#fbd9d9;color:#b02a2a}
-  .months{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+  .months{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:24px;align-items:start}
   .month h2{text-align:center;font-size:17px;margin:0 0 10px}
   .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
   .dow{text-align:center;font-size:11px;font-weight:600;color:var(--muted);padding:4px 0}
@@ -85,20 +99,7 @@
     <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span><span class="chip John">John</span>
   </div>
 
-  <div class="page-layout">
-    <aside class="bases" aria-labelledby="bases-heading">
-      <h2 id="bases-heading">Electrician base addresses</h2>
-      <ul class="base-list">
-        <li><span class="chip Gurdip">Gurdip Singh</span><p class="base-address">56 Madden Road<br>Mango Hill QLD 4509</p></li>
-        <li><span class="chip Josh">Joshua Brindley</span><p class="base-address">15 Andalucia Street<br>Bray Park QLD 4500</p></li>
-        <li><span class="chip Alex">Alex Symonds</span><p class="base-address">19 Flinders Street<br>D’Aguilar QLD 4514</p></li>
-        <li><span class="chip Mason">Mason Adams</span><p class="base-address">54 Doubleview Drive<br>Elanora QLD 4221</p></li>
-        <li><span class="chip Nigel">Nigel Green</span><p class="base-address">17 Campbell Street<br>Woodend QLD 4305</p></li>
-        <li><span class="chip Peter">Peter Bakker</span><p class="base-address">12/10 Park Avenue<br>East Brisbane QLD 4169</p></li>
-        <li><span class="chip John">John Willoughby</span><p class="base-address">177B Preston Road<br>Manly West QLD 4179</p></li>
-      </ul>
-    </aside>
-    <main class="main-content">
+  <div class="search-area">
   <section class="checker" aria-labelledby="checker-heading">
     <h2 id="checker-heading">Find electricians by area</h2>
     <form id="checker-form" class="fields">
@@ -121,7 +122,23 @@
       <tbody id="results-body"></tbody>
     </table>
   </section>
+  <p class="booking-policy"><strong>Hard booking limits: FULL means DO NOT BOOK.</strong> AM and PM have separate caps. An 8-job day allows 4 AM and 4 PM. Spare space in one session cannot be transferred to the other. Move excess bookings before adding more.</p>
   <p id="counts-status" class="status" role="status"></p>
+  </div>
+  <div class="page-layout">
+    <aside class="bases" aria-labelledby="bases-heading">
+      <h2 id="bases-heading">Electrician base addresses</h2>
+      <ul class="base-list">
+        <li><span class="chip Gurdip">Gurdip Singh</span><p class="base-address">56 Madden Road<br>Mango Hill QLD 4509</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=56%20Madden%20Road%2C%20Mango%20Hill%20QLD%204509%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Gurdip Singh">View map ↗</a></li>
+        <li><span class="chip Josh">Joshua Brindley</span><p class="base-address">15 Andalucia Street<br>Bray Park QLD 4500</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=15%20Andalucia%20Street%2C%20Bray%20Park%20QLD%204500%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Joshua Brindley">View map ↗</a></li>
+        <li><span class="chip Alex">Alex Symonds</span><p class="base-address">19 Flinders Street<br>D’Aguilar QLD 4514</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=19%20Flinders%20Street%2C%20D%E2%80%99Aguilar%20QLD%204514%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Alex Symonds">View map ↗</a></li>
+        <li><span class="chip Mason">Mason Adams</span><p class="base-address">54 Doubleview Drive<br>Elanora QLD 4221</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=54%20Doubleview%20Drive%2C%20Elanora%20QLD%204221%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Mason Adams">View map ↗</a></li>
+        <li><span class="chip Nigel">Nigel Green</span><p class="base-address">17 Campbell Street<br>Woodend QLD 4305</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=17%20Campbell%20Street%2C%20Woodend%20QLD%204305%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Nigel Green">View map ↗</a></li>
+        <li><span class="chip Peter">Peter Bakker</span><p class="base-address">12/10 Park Avenue<br>East Brisbane QLD 4169</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=12%2F10%20Park%20Avenue%2C%20East%20Brisbane%20QLD%204169%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Peter Bakker">View map ↗</a></li>
+        <li><span class="chip John">John Willoughby</span><p class="base-address">177B Preston Road<br>Manly West QLD 4179</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=177B%20Preston%20Road%2C%20Manly%20West%20QLD%204179%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for John Willoughby">View map ↗</a></li>
+      </ul>
+    </aside>
+    <main class="main-content">
   <div class="months" id="months"></div>
     </main>
   </div>
@@ -151,7 +168,39 @@ function createElement(tag, className, text) {
   return element;
 }
 
-function setCount(element, count, name, windowCounts) {
+function setSessionCounts(element, name, windowCounts, stale = false) {
+  const chip = element.parentElement;
+  let sessions = chip.querySelector('.session-counts');
+  if (!sessions) {
+    sessions = createElement('span', 'session-counts');
+    chip.appendChild(sessions);
+  }
+  sessions.replaceChildren();
+  chip.querySelector('.session-warning')?.remove();
+  const limits = bookingWindowLimits(element.dataset.date, name);
+  if (!limits || unavailableFor(element.dataset.date, name)) return;
+  for (const window of ['AM', 'PM']) {
+    const count = windowCounts?.[window];
+    const known = Number.isInteger(count) && !stale;
+    const full = known && count >= limits[window];
+    const excess = known ? Math.max(0, count - limits[window]) : 0;
+    const status = excess ? 'OVER +' + excess : full ? 'FULL' : !known ? 'CHECK' : '';
+    const session = createElement('span', 'session' + (excess ? ' overbooked' : full ? ' full' : !known ? ' unknown' : ''),
+      window + ' ' + (count ?? '-') + '/' + limits[window]);
+    if (status) session.appendChild(createElement('strong', '', status));
+    session.title = window + ': ' + (count ?? 'Unknown') + ' booked / maximum ' + limits[window] +
+      (excess ? '. OVERBOOKED: move ' + excess + ' job' + (excess === 1 ? '' : 's') + '. DO NOT BOOK.' :
+       full ? '. FULL: DO NOT BOOK.' : !known ? '. Counts unverified: DO NOT BOOK until checked.' : '. ' + (limits[window] - count) + ' spaces left.');
+    session.setAttribute('aria-label', session.title);
+    sessions.appendChild(session);
+  }
+  if (windowCounts?.unknown) {
+    chip.appendChild(createElement('span', 'session-warning', windowCounts.unknown + ' time unknown: check before booking'));
+  }
+}
+
+function setCount(element, count, name, windowCounts, stale = false) {
+  setSessionCounts(element, name, windowCounts, stale);
   const date = element.dataset.date;
   const unavailable = unavailableFor(date, name);
   if (unavailable) {
@@ -299,9 +348,9 @@ function addRouteArrow(row, match) {
   row.lastElementChild.appendChild(arrow);
 }
 function renderCounts(matches) {
-  for (const { date, name, jobCount, windowCounts } of matches) {
+  for (const { date, name, jobCount, windowCounts, stale } of matches) {
     const element = countElements.get(date + '/' + name);
-    if (element) setCount(element, jobCount, name, windowCounts);
+    if (element) setCount(element, jobCount, name, windowCounts, stale);
   }
 }
 
