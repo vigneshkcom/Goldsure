@@ -9,6 +9,7 @@ import { listPurchaseOrderJobs, recordPurchaseOrder } from '../../../lib/purchas
 import { buildPurchaseOrderPdf, buildInstallSummaryPdf } from '../../../lib/purchase-order-pdf.js';
 import { leadContactReport } from '../../../lib/lead-contact-report-api.js';
 import { missedCallAlert } from '../../../lib/missed-call-alert.js';
+import { resolveTimeAgentDetails } from '../../../lib/time-agent-details.js';
 import {
   createOrFindDraftPurchaseOrderBill,
   createXeroClient,
@@ -755,23 +756,10 @@ export default async function handler(req, res) {
     const rateFor = (a) => Number(rates[a]) || 0;
 
     // Per-agent billing details for the manager invoice PDF. Sent ONLY to the
-    // manager (in list-all), never to an agent's page. Override with TIME_AGENT_DETAILS.
-    let agentDetails = {
-      David:   { name: 'David', lines: ['2 Kaba Place, Field 40 New Subdivision', 'Lautoka, Fiji'], phone: '+679 507 5588', email: 'admin@optimumoutsourcing.org', abn: '', payName: '', bsb: '', acct: '', payPhone: '' },
-      Shanira: { name: 'Shanira Gonzalez', lines: ['1/149 Carlton Rd', 'Dandenong North VIC 3175'], phone: '+61 473 196 332', email: '', abn: '94 293 140 554', payName: 'Shanira Gonzalez', bsb: '733186', acct: '584056', payPhone: '+61 473 196 332' },
-      'Alda Amonaki': { name: 'Alda Amonaki', lines: ['Votualevu', 'Nadi, Fiji'], phone: '+679 730 3900', email: 'alda.omanaki7@gmail.com', abn: '', payName: 'Alda Amonaki', bsb: '', acct: '', payPhone: '+679 730 3900' },
-      Bharath: { name: 'Bharath', lines: [], phone: '', email: '', abn: '', payName: 'Bharath', bsb: '', acct: '', payPhone: '' },
-    };
-    try {
-      if (process.env.TIME_AGENT_DETAILS) {
-        const overrides = JSON.parse(process.env.TIME_AGENT_DETAILS);
-        for (const [agent, details] of Object.entries(overrides)) {
-          if (agentDetails[agent] && details && typeof details === 'object' && !Array.isArray(details)) {
-            agentDetails[agent] = { ...agentDetails[agent], ...details };
-          }
-        }
-      }
-    } catch { /* keep defaults */ }
+    // manager (in list-all), never to an agent's page. Private overrides stay in
+    // server-only environment variables; Bharath has an isolated override so his
+    // update cannot affect any other contractor.
+    const agentDetails = resolveTimeAgentDetails();
 
     // Manager notification emails (best-effort, bounded so they never delay a clock
     // action; the message is already saved before we email). To vignesh@ by default.

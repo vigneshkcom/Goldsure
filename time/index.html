@@ -843,6 +843,20 @@
       a.click(); URL.revokeObjectURL(a.href); toast('CSV downloaded.');
     }
 
+    function invoicePaymentHtml(d) {
+      return [
+        d.currency === 'FJD' ? '<div style="margin-bottom:5px;font-weight:700;">Pay in Fiji dollars (FJD)</div>' : '',
+        d.bank ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">Bank</span>&nbsp; <b>${escapeHtml(d.bank)}</b></div>` : '',
+        d.branch ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">Branch</span>&nbsp; <b>${escapeHtml(d.branch)}</b></div>` : '',
+        d.payName ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">Account name</span>&nbsp; <b>${escapeHtml(d.payName)}</b></div>` : '',
+        d.bsb ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">BSB</span>&nbsp; <b>${escapeHtml(d.bsb)}</b></div>` : '',
+        d.acct ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">Account number</span>&nbsp; <b>${escapeHtml(d.acct)}</b></div>` : '',
+        d.ifsc ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">IFSC</span>&nbsp; <b>${escapeHtml(d.ifsc)}</b></div>` : '',
+        d.swift ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">SWIFT/BIC</span>&nbsp; <b>${escapeHtml(d.swift)}</b></div>` : '',
+        d.payPhone ? `<div><span style="color:#8a8a93;">Phone</span>&nbsp; <b>${escapeHtml(d.payPhone)}</b></div>` : '',
+      ].filter(Boolean).join('');
+    }
+
     // ── Invoice PDF (manager only) — a print-ready invoice FROM the selected agent
     // TO Goldsure for the viewed week: days, hours, amount, no GST. Save as PDF for Xero.
     function downloadInvoice() {
@@ -909,15 +923,7 @@
         d.phone ? `<div style="font-size:12px;color:#6b6b73;margin-top:2px;">${escapeHtml(d.phone)}</div>` : '',
         d.email ? `<div style="font-size:12px;color:#6b6b73;margin-top:2px;">${escapeHtml(d.email)}</div>` : '',
       ].join('');
-      const payHtml = [
-        d.currency === 'FJD' ? '<div style="margin-bottom:5px;font-weight:700;">Pay in Fiji dollars (FJD)</div>' : '',
-        d.bank ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">Bank</span>&nbsp; <b>${escapeHtml(d.bank)}</b></div>` : '',
-        d.payName ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">Account name</span>&nbsp; <b>${escapeHtml(d.payName)}</b></div>` : '',
-        d.bsb ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">BSB</span>&nbsp; <b>${escapeHtml(d.bsb)}</b></div>` : '',
-        d.acct ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">Account number</span>&nbsp; <b>${escapeHtml(d.acct)}</b></div>` : '',
-        d.swift ? `<div style="margin-bottom:3px;"><span style="color:#8a8a93;">SWIFT/BIC</span>&nbsp; <b>${escapeHtml(d.swift)}</b></div>` : '',
-        d.payPhone ? `<div><span style="color:#8a8a93;">Phone</span>&nbsp; <b>${escapeHtml(d.payPhone)}</b></div>` : '',
-      ].filter(Boolean).join('');
+      const payHtml = invoicePaymentHtml(d);
       const fileTitle = `${agent} WE ${String(periodEnd.getDate()).padStart(2, '0')} ${periodEnd.toLocaleDateString('en-AU', { month: 'short' }).toUpperCase()}`;
       const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(fileTitle)}</title>
 <style>@page{margin:16mm;}body{margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f;-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style></head>
