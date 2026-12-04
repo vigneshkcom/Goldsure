@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availableDates,bookingLimit,bookingWindowLimits} from '../electrician-availability/availability.js';
 import {syncSchedule} from '../lib/electrician-schedule-sync.js';
-test('Nigel is rostered on three Fridays with eight jobs each',()=>{
+test('Nigel is rostered on three Fridays and two Saturdays with eight jobs each',()=>{
  const dates=availableDates.filter(day=>day.electricians.includes('Nigel')).map(day=>day.date);
- assert.deepEqual(dates,['2026-12-04','2026-12-11','2026-12-18']);
+ assert.deepEqual(dates,['2026-12-04','2026-12-11','2026-12-12','2026-12-18','2026-12-19']);
  for(const date of dates){assert.equal(bookingLimit(date,'Nigel'),8);assert.deepEqual(bookingWindowLimits(date,'Nigel'),{AM:4,PM:4});}
 });
 test('Nigel sync resolves the unique Dataforce worker rather than assuming a licence is a worker ID',async()=>{
