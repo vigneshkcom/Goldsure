@@ -1,6 +1,7 @@
-import {scheduleDates,getAvailabilityStartDate,dailyLimits,bookingLimit,bookingRule,bookingWindowLimits,unavailableFor} from '../electrician-availability/availability.js';
+import {availableDates,dataforcePendingWorkers,scheduleDates,getAvailabilityStartDate,dailyLimits,bookingLimit,bookingRule,bookingWindowLimits,unavailableFor} from '../electrician-availability/availability.js';
 import {lookupArea,suggestRoutes,appointmentWindow,routeIsBlocked,buildAreaRoutePreview} from '../lib/electrician-route-suggestions.js';
 import {readScheduleCache,savedSchedule} from '../lib/electrician-schedule-cache.js';
+import {syncSchedule} from '../lib/electrician-schedule-sync.js';
 const requestLimits=new Map();
 function enforceRateLimit(req) {
   const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -22,6 +23,8 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
   const area = String(req.body?.area || '').trim();
+  const refresh = req.body?.refresh === true;
+  if (refresh && area) return res.status(400).json({error:'Refresh the calendar before searching an area.'});
   const alarmType = req.body?.alarmType ?? 'battery';
   const durationMinutes = Number(req.body?.durationMinutes ?? 60);
   if (![30, 60, 90, 120].includes(durationMinutes)) return res.status(400).json({ error: 'Select a valid job duration.' });
@@ -39,9 +42,14 @@ export default async function handler(req, res) {
     if (!scheduleDates.some(day => day.date >= start)) {
       return res.status(200).json({ matches: [], incomplete: false });
     }
+    // One worker per request keeps live refresh within the serverless time limit.
+    // Use the same database lease and retry cooldown as the background worker.
+    const refreshResult = refresh ? await syncSchedule({enrich:false}) : null;
     const snapshot = savedSchedule(await readScheduleCache(), scheduleDates);
     const schedule = snapshot.schedule.filter(row => row.date >= start);
-    const metadata = {updatedAt:snapshot.updatedAt, stale:snapshot.stale, retryAt:snapshot.retryAt};
+    const metadata = {updatedAt:snapshot.updatedAt, stale:snapshot.stale, retryAt:snapshot.retryAt,
+      ...(refresh ? {refresh:{...refreshResult,workers:[...new Set(availableDates.flatMap(day=>day.electricians))]
+        .filter(name=>!dataforcePendingWorkers.includes(name))}} : {})};
     // Counts and suggestions must come from the same fresh Dataforce snapshot.
     const counts = schedule.map(({ date, name, appointments, stale }) => ({
       date, name, stale, unavailableReason: unavailableFor(date, name) || null,
