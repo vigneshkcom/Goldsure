@@ -504,6 +504,7 @@ async function lookup(area = '', refresh = false) {
     const checked = await verifyRouteCandidates(data.candidates);
     data.matches = checked.matches;
     data.incomplete = data.incomplete || checked.incomplete;
+    data.routeVerificationIncomplete = checked.incomplete;
   }
   return data;
 }
@@ -650,7 +651,7 @@ $('checker-form').addEventListener('submit', async event => {
   refreshButton.disabled = true;
   checkerStatus.textContent = 'Checking booked routes.';
   try {
-    const { matches, incomplete, stale, bookedRoutes = [] } = await lookup(area);
+    const { matches, incomplete, stale, routeVerificationIncomplete, bookedRoutes = [] } = await lookup(area);
     if (areaInput.value.trim() !== area || document.hidden) return;
     for (const match of matches) {
       const row = createElement('tr');
@@ -676,7 +677,7 @@ $('checker-form').addEventListener('submit', async event => {
         row.append(createElement('td','',day),createElement('td','',route.name),
           createElement('td','',route.unavailableReason || 'No verified slot'),
           createElement('td','',route.window+(route.unavailable?' (unavailable)':route.full?' (full)':' (not verified)')),
-          createElement('td','',route.bookedArea || area));
+          createElement('td','',(route.nearby ? 'Adjoining ' : '') + (route.bookedArea || area)));
         addRouteArrow(row,route);
         resultsBody.appendChild(row);
       }
@@ -684,7 +685,9 @@ $('checker-form').addEventListener('submit', async event => {
     }
     resultsTable.hidden = !matches.length && !bookedOnly.length;
     if (stale) checkerStatus.textContent += ' Availability suggestions are paused for schedules awaiting a recent Dataforce sync.';
-    if (incomplete) {
+    if (routeVerificationIncomplete) {
+      checkerStatus.textContent += ' Some driving checks failed. Retry Find electricians to verify these routes before booking.';
+    } else if (incomplete) {
       checkerStatus.textContent = [checkerStatus.textContent, 'Some dates could not be verified against the complete route.']
         .filter(Boolean).join(' ');
     }

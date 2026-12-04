@@ -1,5 +1,5 @@
 import {availableDates,dataforcePendingWorkers,scheduleDates,getAvailabilityStartDate,dailyLimits,bookingLimit,bookingRule,bookingWindowLimits,unavailableFor} from '../electrician-availability/availability.js';
-import {lookupArea,suggestRoutes,appointmentWindow,routeIsBlocked,buildAreaRoutePreview} from '../lib/electrician-route-suggestions.js';
+import {lookupArea,suggestRoutes,appointmentWindow,routeIsBlocked,buildAreaRoutePreview,localitiesForArea,sameOrAdjoiningLocality} from '../lib/electrician-route-suggestions.js';
 import {readScheduleCache,savedSchedule} from '../lib/electrician-schedule-cache.js';
 import {syncSchedule} from '../lib/electrician-schedule-sync.js';
 const requestLimits=new Map();
@@ -74,6 +74,7 @@ export default async function handler(req, res) {
         && row.appointments.length < bookingLimit(row.date, row.name))
     ));
     const locations = snapshot.locations;
+    const targetLocalities = localitiesForArea(target);
     const suggestions = suggestRoutes(upcoming, target, locations, dailyLimits, {
       alarmType, durationMinutes, maxOptions: 36
     });
@@ -85,21 +86,26 @@ export default async function handler(req, res) {
         const windows = new Map();
         for (const appointment of row.appointments || []) {
           const place = locations.get(appointment.customerId);
-          if (!place || (target.postcode && place.postcode !== target.postcode)) continue;
-          if (target.suburb && lookupArea(place.suburb)?.suburb !== target.suburb) continue;
+          if (!place) continue;
+          const exact = (!target.postcode || place.postcode === target.postcode)
+            && (!target.suburb || lookupArea(place.suburb)?.suburb === target.suburb);
+          const adjoining = !exact && targetLocalities.some(locality=>sameOrAdjoiningLocality(locality,place));
+          if (!exact && !adjoining) continue;
           const window = appointmentWindow(appointment.scheduledDate);
           if (window) {
-            if (!windows.has(window)) windows.set(window,new Set());
-            windows.get(window).add([place.suburb,place.postcode].join(' '));
+            if (!windows.has(window)) windows.set(window,{areas:new Set(),exact:false});
+            const group = windows.get(window);
+            group.areas.add([place.suburb,place.postcode].join(' '));
+            group.exact ||= exact;
           }
         }
-        return [...windows].map(([window,areas]) => {
+        return [...windows].map(([window,{areas,exact}]) => {
           const unavailableReason=unavailableFor(row.date,row.name);
           const limit=bookingLimit(row.date,row.name);
           const windowsLimit=bookingWindowLimits(row.date,row.name);
           const dailyFull=row.appointments.length>=limit;
           const windowFull=row.appointments.filter(a=>appointmentWindow(a.scheduledDate)===window).length>=windowsLimit?.[window];
-          return {name:row.name,date:row.date,window,routePreview:unavailableReason ? null : buildAreaRoutePreview(row,target,locations,window),bookedArea:[...areas].join(' / '),
+          return {name:row.name,date:row.date,window,nearby:!exact,routePreview:unavailableReason ? null : buildAreaRoutePreview(row,target,locations,window),bookedArea:[...areas].join(' / '),
             unavailable:!!unavailableReason, full:dailyFull || windowFull,
             unavailableReason:unavailableReason || (row.stale ? 'Awaiting recent sync' : dailyFull ? 'Daily limit reached' :
               windowFull ? window+' limit reached' : 'No verified slot')};
