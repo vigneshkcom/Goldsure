@@ -721,7 +721,7 @@ async function dataforcePurchaseOrderPreview(startDate, endDate) {
     ]);
     const document = documentResult?.document || null;
     const productLines = Array.isArray(document?.productLines) ? document.productLines : [];
-    const items = normalisePurchaseOrderItems(document, worker.gstRegistered);
+    const items = normalisePurchaseOrderItems(document, worker.gstRegistered, worker);
     const tags = listFromPayload(tagPayload, ['tags']).map(tag => ({
       id: tag.tagId ?? tag.id ?? null,
       name: String(tag.tagName || tag.name || '').trim(),

@@ -38,7 +38,9 @@ function rows(gstRegistered = true) {
     jobId: String(jobId), installedDate: '2026-12-04', transactionBalance: 0,
     items: normalisePurchaseOrderItems({ productLines: [1,...counts.slice(0,5)]
       .map((lineQty,index) => ({ productId: [3429,3430,3431,3434,3444,3446][index], lineQty, lineRateIncTax: 999 }))
-      .filter(line => line.lineQty > 0) }, gstRegistered),
+      .filter(line => line.lineQty > 0)
+      .concat(jobId === 37355 ? [{ productId: 3443, lineQty: 1, lineRateIncTax: 33 }] : [])
+    }, gstRegistered, { id: 1012 }),
   }));
 }
 
@@ -113,4 +115,59 @@ test('PDF purchase order and summary tables fit the page with a concrete column'
     assert.ok(columns.every(col=>col.width>=30));
     assert.ok(Math.abs(columns.reduce((sum,col)=>sum+col.width,0)-515.28)<0.01);
   }
+});
+
+
+test('Mason receives no rebooking fees while other electricians retain their rates', () => {
+  const rebooking = { productId: 3443, lineQty: 1, lineRateIncTax: 33 };
+  const booking = { productId: 3429, lineQty: 1, lineRateIncTax: 33 };
+  for (const gstRegistered of [true, false]) {
+    for (const worker of [{ id: 1012 }, { id: '1012' }, { fieldworkerId: 1012 }]) {
+      const items = normalisePurchaseOrderItems({ productLines: [booking, rebooking] }, gstRegistered, worker);
+      assert.deepEqual(items.map(item => item.code), ['3429']);
+      assert.equal(items[0].totalIncGst, gstRegistered ? 33 : 30);
+      assert.deepEqual(normalisePurchaseOrderItems({ productLines: [
+        { productName: '[3443] Rebooking Fee', lineQty: 1 },
+      ] }, gstRegistered, worker), []);
+    }
+    for (const worker of [{ id: 1009 }, {}]) {
+      const items = normalisePurchaseOrderItems({ productLines: [booking, rebooking] }, gstRegistered, worker);
+      assert.equal(items.length, 2);
+      assert.equal(items[1].invoicePay, true);
+      assert.equal(items[1].payIncGst, gstRegistered ? 33 : 30);
+    }
+  }
+});
+
+test('purchase order preview applies Mason exclusions using the assigned fieldworker', async () => {
+  const source = readFileSync(new URL('../api/smoke-alarms/google-key.js', import.meta.url),'utf8');
+  const preview = source.slice(source.indexOf('async function dataforcePurchaseOrderPreview('),
+    source.indexOf('async function dataforceAppointmentsBetween('));
+  const context = vm.createContext({
+    dataforceToken: async () => 'test',
+    dataforceConfig: () => ({ instance:'test' }),
+    dataforceCompletedAppointments: async () => [{ appointmentId:1, jobId:37355, fieldworkerId:1012, scheduledDate:'2026-12-02' }],
+    dataforceOptionalFetch: async () => ({ records:[{ fieldworkerId:1012, name:'Mason Adams', gstRegistered:true }] }),
+    listFromPayload: payload => payload?.records || [],
+    normaliseFieldworker: worker => ({ ...worker, id:worker.fieldworkerId || worker.id }),
+    TEAM_FIELDWORKERS: [],
+    groupAppointmentsByJob: appointments => appointments.map(representative => ({ jobId:representative.jobId, representative })),
+    mapWithConcurrency: async (jobs, limit, callback) => Promise.all(jobs.map(callback)),
+    dataforcePurchaseOrderDocument: async () => ({ document:{ productLines:[
+      { productId:3429, lineQty:1 }, { productId:3430, lineQty:2 },
+      { productId:3431, lineQty:2 }, { productId:3443, lineQty:1, lineRateIncTax:33 },
+    ] }, source:'appointment invoice' }),
+    customerAddress: () => '',
+    normalisePurchaseOrderItems,
+    dataforcePaymentFlag: () => ({}),
+    dataforceTransactionBalance: () => 0,
+    scheduleDateKey: value => value,
+    purchaseOrderRateCard,
+  });
+  vm.runInContext(preview, context);
+  const result = await vm.runInContext("dataforcePurchaseOrderPreview('2026-11-30','2026-12-05')", context);
+  assert.equal(result.rows.length,1);
+  assert.equal(result.rows[0].worker.id,1012);
+  assert.deepEqual(Array.from(result.rows[0].items, item=>item.code),['3429','3430','3431']);
+  assert.equal(Math.round(result.rows[0].items.reduce((sum,item)=>sum+item.totalIncGst,0)*100)/100,83.6);
 });
