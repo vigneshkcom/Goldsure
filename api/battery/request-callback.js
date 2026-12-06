@@ -8,6 +8,7 @@
 //   POST { action:'webhook', ... }      → receive inbound SMS (webhook from SMS Gate)
 //   POST { fullName, phone, ... }       → legacy battery callback email (unchanged)
 
+import { confirmSmokeQuoteRejection } from '../../lib/smoke-quote-rejection.js';
 import { sendHostingerMail } from '../../lib/hostinger-mail.js';
 import { quoteReminderCopy } from '../../lib/quote-reminders.js';
 import { sendResendMail } from '../../lib/resend-mail.js';
@@ -2673,12 +2674,18 @@ ${notesHtml}
   // Vercel Hobby 12-function limit — mirrors hws-reject / aircon-reject.
   // ════════════════════════════════════════════════════════════════════════════
   if (body.action === 'sa-reject') {
-    await moveRejectedQuoteToNotInterested('quote_emails', body.quote_token, 'Smoke Alarm');
+    const decline = await confirmSmokeQuoteRejection(req);
+    // Only the request that actually changes the quote may notify or move GHL.
+    if (!decline.quote) return res.status(decline.statusCode).json(decline.body);
     const {
       customer_name, customer_email, customer_phone, customer_address,
-      agent_name, service_type, grand_total, rejected_at,
-    } = body;
-    if (!customer_name || !customer_email) return res.status(400).json({ error: 'Missing required fields.' });
+      agent_name, service_type,
+    } = decline.quote;
+    const total = Number(decline.quote.grand_total_numeric ?? decline.quote.grand_total);
+    const grand_total = Number.isFinite(total) ? '$' + total.toFixed(2) : decline.quote.grand_total;
+    const rejected_at = decline.rejectedAt;
+    console.info('[SA reject] Customer confirmed decline', { quoteId: decline.quote.id, rejectedAt: rejected_at });
+    await moveRejectedQuoteToNotInterested('quote_emails', decline.quote.quote_token, 'Smoke Alarm');
     const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 
@@ -2718,8 +2725,8 @@ ${notesHtml}
           headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ from: 'Goldsure Quotes <info@goldsure.com.au>', to: ['info@goldsure.com.au'], subject: rejectSubject, html }),
         });
-        if (!r.ok) { const detail = await r.text(); console.error('[SA reject] Resend failed:', r.status, detail); return res.status(500).json({ error: 'Failed to send notification.', detail: detail.slice(0, 200) }); }
-      } catch (e) { console.error('[SA reject] error:', e.message); return res.status(500).json({ error: 'Internal error.' }); }
+        if (!r.ok) { const detail = await r.text(); console.error('[SA reject] Resend failed:', r.status, detail); return res.status(200).json({ success: true, notification_sent: false }); }
+      } catch (e) { console.error('[SA reject] error:', e.message); return res.status(200).json({ success: true, notification_sent: false }); }
     }
     return res.status(200).json({ success: true });
   }
@@ -3146,12 +3153,15 @@ ${notesHtml}
     if (!SUPABASE_URL) return res.status(503).json({ error: 'Supabase not configured.' });
     // This route is staff-only administration. Never write the customer
     // acceptance flag or timestamp, even when staff select "accepted".
+    const statusKey = table === 'quote_emails' && status === 'rejected'
+      ? process.env.SUPABASE_SERVICE_ROLE_KEY : SUPABASE_KEY;
+    if (!statusKey) return res.status(503).json({ error: 'Quote status service is unavailable.' });
     const patch = { status };
     if (cfg.updatedAt) patch.updated_at = new Date().toISOString();
     try {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        headers: { apikey: statusKey, Authorization: `Bearer ${statusKey}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
         body: JSON.stringify(patch),
       });
       const rows = await r.json().catch(() => []);

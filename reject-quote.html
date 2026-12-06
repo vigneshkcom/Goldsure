@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
 <title>Goldsure · Decline Quote</title>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -102,6 +104,13 @@ footer a { color: var(--gold); text-decoration: none; }
       <p>Please wait a moment.</p>
     </div>
 
+    <div id="stateConfirm" style="display:none">
+      <h2>Decline this quote?</h2>
+      <p class="subtitle">Please confirm your choice. Declining will close your quote and stop further quote reminders.</p>
+      <button id="confirmDecline" type="button" style="border:0;border-radius:8px;background:#e04f4f;color:#fff;padding:14px 28px;font:700 14px 'Sora',sans-serif;cursor:pointer">Yes, decline my quote</button>
+      <p style="margin-top:20px"><a id="keepQuote" style="color:#b08d2e" href="/smoke-alarms/quote.html">Keep my quote</a></p>
+    </div>
+
     <!-- SUCCESS (declined) -->
     <div class="state-success" id="stateSuccess">
       <div class="icon-wrap neutral">✕</div>
@@ -161,108 +170,51 @@ footer a { color: var(--gold); text-decoration: none; }
 </footer>
 
 <script>
-const SUPABASE_URL = 'https://yxgdixwneprhjxzdlaqw.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_94nQfItNfgNZZc2P1Slb1Q_ECjCmu47';
-
 function showState(id) {
-  ['stateLoading','stateSuccess','stateAlready','stateAccepted','stateExpired','stateError'].forEach(s => {
+  ['stateLoading','stateConfirm','stateSuccess','stateAlready','stateAccepted','stateExpired','stateError'].forEach(s => {
     document.getElementById(s).style.display = s === id ? 'block' : 'none';
   });
 }
 
-async function processRejection() {
-  const params = new URLSearchParams(window.location.search);
-  const token  = params.get('token');
+const token = new URLSearchParams(window.location.search).get('token');
+const button = document.getElementById('confirmDecline');
+let submitting = false;
 
-  if (!token) {
-    showState('stateError');
-    document.getElementById('errorMsg').innerText = 'No quote token found in this link. Please contact us directly.';
-    return;
-  }
-
-  const HEADERS = {
-    'apikey':        SUPABASE_KEY,
-    'Authorization': `Bearer ${SUPABASE_KEY}`,
-    'Content-Type':  'application/json',
-  };
-
+async function confirmRejection(event) {
+  // Ignore synthetic events and prevent concurrent double clicks. Simply
+  // opening this page does not fetch quote data, change status or send email.
+  if (!event.isTrusted || submitting || !token) return;
+  submitting = true;
+  button.disabled = true;
+  showState('stateLoading');
   try {
-    const getResp = await fetch(
-      `${SUPABASE_URL}/rest/v1/quote_emails?quote_token=eq.${encodeURIComponent(token)}&select=*&limit=1`,
-      { headers: HEADERS }
-    );
-    if (!getResp.ok) throw new Error(`Supabase GET failed: ${getResp.status}`);
-    const rows = await getResp.json();
-
-    if (!rows || rows.length === 0) {
-      showState('stateError');
-      document.getElementById('errorMsg').innerText = 'Quote not found. The link may be invalid or expired. Please call us on (07) 2145 5155.';
-      return;
-    }
-
-    const row = rows[0];
-
-    if (row.accepted_at) {
-      showState('stateAccepted');
-      return;
-    }
-    if (row.status === 'rejected') {
-      showState('stateAlready');
-      return;
-    }
-    const issuedAt = new Date(row.sent_at || row.created_at);
-    if (String(row.status).toLowerCase() === 'expired' || (!Number.isNaN(issuedAt.getTime()) && Date.now() >= issuedAt.getTime() + 21 * 86400000)) {
-      showState('stateExpired');
-      return;
-    }
-
-    const rejectedAt = new Date().toISOString();
-
-    const updateResp = await fetch(
-      `${SUPABASE_URL}/rest/v1/quote_emails?quote_token=eq.${encodeURIComponent(token)}`,
-      {
-        method: 'PATCH',
-        headers: { ...HEADERS, 'Prefer': 'return=minimal' },
-        body: JSON.stringify({ accepted: false, status: 'rejected' }),
-      }
-    );
-    if (!updateResp.ok) {
-      const errBody = await updateResp.text();
-      throw new Error(`Supabase PATCH failed: ${updateResp.status} — ${errBody}`);
-    }
-
-    // Notify the team (non-blocking)
-    try {
-      await fetch('/api/battery/request-callback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action:           'sa-reject',
-          quote_token:      token,
-          customer_name:    row.customer_name    || '',
-          customer_email:   row.customer_email   || '',
-          customer_phone:   row.customer_phone   || '',
-          customer_address: row.customer_address || '',
-          agent_name:       row.agent_name       || '',
-          service_type:     row.service_type     || '',
-          grand_total:      row.grand_total != null ? '$' + parseFloat(row.grand_total).toFixed(2) : '',
-          rejected_at:      rejectedAt,
-        }),
-      });
-    } catch (emailErr) {
-      console.error('[reject-quote] Notification email error (non-fatal):', emailErr);
-    }
-
-    showState('stateSuccess');
-
-  } catch (err) {
-    console.error('[reject-quote] Error:', err);
+    const response = await fetch('/api/battery/request-callback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'sa-reject', quote_token: token, confirmed: true }),
+    });
+    const data = await response.json();
+    if (data.state === 'accepted') return showState('stateAccepted');
+    if (data.state === 'expired') return showState('stateExpired');
+    if (!response.ok || !data.success) throw new Error(data.error || 'Could not update your quote. Please call Goldsure.');
+    showState(data.already_declined ? 'stateAlready' : 'stateSuccess');
+  } catch (error) {
     showState('stateError');
-    document.getElementById('errorMsg').innerText = 'An error occurred while updating your quote. Please call us on (07) 2145 5155 and we will sort it out right away.';
+    document.getElementById('errorMsg').textContent = error.message || 'Could not update your quote. Please call Goldsure.';
+  } finally {
+    submitting = false;
+    button.disabled = false;
   }
 }
 
-processRejection();
+button.addEventListener('click', confirmRejection);
+if (token && /^[A-Za-z0-9-]{8,80}$/.test(token)) {
+  document.getElementById('keepQuote').href = '/smoke-alarms/quote.html?token=' + encodeURIComponent(token);
+  showState('stateConfirm');
+} else {
+  showState('stateError');
+  document.getElementById('errorMsg').textContent = 'This quote link is invalid. Please contact Goldsure.';
+}
 </script>
 
 </body>
