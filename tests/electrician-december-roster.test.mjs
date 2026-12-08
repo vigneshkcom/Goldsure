@@ -14,8 +14,8 @@ test('Bradley has exactly three four-job afternoons and four twelve-job full day
     if (afternoon) assert.deepEqual(shiftFor(date, 'Bradley'), {limit:4, startHour:14, endHour:18, label:'2 pm - 6 pm'});
     else assert.equal(shiftFor(date, 'Bradley'), undefined);
   }
-  assert.equal(fieldworkerIds.Bradley, undefined);
-  assert.ok(dataforcePendingWorkers.includes('Bradley'));
+  assert.equal(fieldworkerIds.Bradley, 1017);
+  assert.ok(!dataforcePendingWorkers.includes('Bradley'));
 });
 
 test('Gurdip is available on Christmas Eve with seven jobs split four AM and three PM', () => {
@@ -31,20 +31,25 @@ test('Mason standard days stop at nine while his special Saturday stays at six',
   assert.equal(shiftFor('2026-12-22', 'Mason').startHour, 7);
 });
 
-test('pending Bradley does not call Dataforce or start a retry cooldown', async () => {
+test('Bradley sync reads confirmed worker 1017 and retains other snapshots', async () => {
   const names = [...new Set(availableDates.flatMap(day => day.electricians))];
-  let saved;
+  let saved, authenticated = false;
   const result = await syncSchedule({
     env:{SUPABASE_URL:'https://fixture.test', SUPABASE_SERVICE_ROLE_KEY:'fixture'},
     fetchImpl:async (url, init) => url.includes('/rpc/')
-      ? Response.json([{payload:{cursor:names.indexOf('Bradley')}}])
+      ? Response.json([{payload:{cursor:names.indexOf('Bradley'),workers:{John:{workerId:1016,appointments:[],updatedAt:'old'}}}}])
       : (saved = JSON.parse(init.body), new Response(null, {status:204})),
-    client:{authenticate:async () => assert.fail('Pending contractor cannot authenticate')}
+    client:{authenticate:async () => {authenticated = true;}, appointments:async id => {
+      assert.equal(id,1017);
+      return [{appointmentId:77,scheduledDate:'2026-12-16T14:00:00',duration:60}];
+    }}
   });
-  assert.deepEqual(result, {skipped:true, pending:'Bradley'});
-  assert.equal(saved.payload.cursor, (names.indexOf('Bradley') + 1) % names.length);
-  assert.equal(saved.lease_token, null);
-  assert.equal(saved.failures, undefined);
+  assert.equal(authenticated,true);
+  assert.equal(result.synced,'Bradley');
+  assert.equal(saved.payload.workers.Bradley.workerId,1017);
+  assert.equal(saved.payload.workers.Bradley.appointments[0].date,'2026-12-16');
+  assert.equal(saved.payload.workers.John.workerId,1016);
+  assert.equal(saved.lease_token,null);
 });
 
 test('afternoon shift driving checks run from 2 pm to 6 pm and normal days retain normal hours', () => {

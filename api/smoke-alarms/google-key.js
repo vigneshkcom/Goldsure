@@ -43,6 +43,7 @@ const TEAM_FIELDWORKERS = [
   { id: 1012, name: 'Mason Adams', displayName: 'Mason Adams', color: '#00c875', active: true },
   { id: 1015, name: 'Peter Bakker', displayName: 'Peter Bakker', color: '#146570', active: true, rosterName: 'Peter' },
   { id: 1016, name: 'John Willoughby', displayName: 'John Willoughby', color: '#8b3e14', active: true, rosterName: 'John' },
+  { id: 1017, name: 'Bradley Hooke', displayName: 'Bradley Hooke', color: '#9d174d', active: true, rosterName: 'Bradley' },
   { id: 1007, name: 'Core Energy Group Pty Ltd', displayName: 'Surya', color: INACTIVE_COLOR, active: false },
   { id: 1008, name: 'Blake Harrison', displayName: 'Blake Harrison', color: INACTIVE_COLOR, active: false },
   { id: 1010, name: 'Liam Stuart', displayName: 'Liam Stuart', color: INACTIVE_COLOR, active: false },

@@ -22,10 +22,10 @@ export const unavailableDays = {};
 export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
 
 export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 9, Nigel: 8, Peter: 8, John: 7, Bradley: 12 };
-export const fieldworkerIds = { Alex: 1009, Gurdip: 1011, Josh: 1013, Mason: 1012, Nigel: 1014, Peter: 1015, John: 1016 };
+export const fieldworkerIds = { Alex: 1009, Gurdip: 1011, Josh: 1013, Mason: 1012, Nigel: 1014, Peter: 1015, John: 1016, Bradley: 1017 };
 
 // Workers without a confirmed fieldworker ID remain visible without booking sync.
-export const dataforcePendingWorkers = ['Bradley'];
+export const dataforcePendingWorkers = [];
 
 // Mason has three bookings on 30 November: offer one more before 2 December.
 export const bookingPriorities = {
