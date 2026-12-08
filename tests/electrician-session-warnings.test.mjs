@@ -28,6 +28,21 @@ test('eight-job day shows separate four-job hard caps and a DO NOT BOOK warning 
  assert.equal(sessions[0].textContent,'4/4');assert.equal(sessions[1].textContent,'4/4');
  for(const session of sessions){assert.match(session.className,/full/);assert.match(session.title,/DO NOT BOOK/);}
 });
+
+test('Bradley afternoons show unavailable mornings and four PM slots while counts are pending',()=>{
+ const {sessions}=render('Bradley',null);
+ assert.equal(sessions[0].textContent,'N/A');
+ assert.match(sessions[0].title,/Not available. DO NOT BOOK/);
+ assert.equal(sessions[1].textContent,'-/4');
+ assert.match(sessions[1].title,/Counts unverified/);
+});
+test('any Bradley morning bookings remain visible as overbooked',()=>{
+ const {sessions}=render('Bradley',{AM:1,PM:2,unknown:0});
+ assert.equal(sessions[0].textContent,'1/0');
+ assert.match(sessions[0].className,/overbooked/);
+ assert.equal(sessions[1].textContent,'2/4');
+});
+
 test('ten jobs in AM is overbooked by six even when PM is empty',()=>{
  const {sessions}=render('Nigel',{AM:10,PM:0,unknown:0});
  assert.match(sessions[0].className,/overbooked/);assert.equal(sessions[0].children[0].textContent,'+6');

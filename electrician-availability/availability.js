@@ -21,11 +21,11 @@ export function getAvailabilityStartDate(now = new Date()) {
 export const unavailableDays = {};
 export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
 
-export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 9, Nigel: 8, Peter: 8, John: 7 };
+export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 9, Nigel: 8, Peter: 8, John: 7, Bradley: 12 };
 export const fieldworkerIds = { Alex: 1009, Gurdip: 1011, Josh: 1013, Mason: 1012, Nigel: 1014, Peter: 1015, John: 1016 };
 
 // Workers without a confirmed fieldworker ID remain visible without booking sync.
-export const dataforcePendingWorkers = [];
+export const dataforcePendingWorkers = ['Bradley'];
 
 // Mason has three bookings on 30 November: offer one more before 2 December.
 export const bookingPriorities = {
@@ -38,6 +38,9 @@ export const bookingPriorities = {
 
 export const bookingRule = (date, name) => bookingPriorities[date + '/' + name];
 const shifts = {
+  '2026-12-16/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
+  '2026-12-17/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
+  '2026-12-18/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
   '2026-12-08/Peter': { limit: 4 },
   '2026-12-12/Mason': { limit: 6 },
   '2026-12-22/Mason': { startHour: 7 }
@@ -48,7 +51,9 @@ export const bookingLimit = (date, name) => shiftFor(date, name)?.limit ?? booki
 // The extra job on an odd-capacity day belongs to the morning.
 export function bookingWindowLimits(date, name) {
   const total = bookingLimit(date, name);
-  return total == null ? null : { AM: Math.ceil(total / 2), PM: Math.floor(total / 2) };
+  if (total == null) return null;
+  if (shiftFor(date, name)?.startHour >= 12) return { AM: 0, PM: total };
+  return { AM: Math.ceil(total / 2), PM: Math.floor(total / 2) };
 }
 
 export const availability = {
@@ -74,11 +79,11 @@ export const availability = {
   "12-12":["Mason","Gurdip","Nigel"],
   "12-14":["Gurdip","Alex","Mason","John"],
   "12-15":["Gurdip","Alex","Mason","John"],
-  "12-16":["Gurdip","Mason","John"],
-  "12-17":["Gurdip","Peter","John"],
-  "12-18":["Gurdip","Alex","Nigel","John"],
+  "12-16":["Gurdip","Mason","John","Bradley"],
+  "12-17":["Gurdip","Peter","John","Bradley"],
+  "12-18":["Gurdip","Alex","Nigel","John","Bradley"],
   "12-19":["Gurdip","Nigel"],
-  "12-21":["Gurdip","Alex","Peter","John"],"12-22":["Gurdip","Mason","John"],"12-23":["Gurdip"],"12-24":"TBC",
+  "12-21":["Gurdip","Alex","Peter","John","Bradley"],"12-22":["Gurdip","Mason","John","Bradley"],"12-23":["Gurdip","Bradley"],"12-24":["Gurdip","Bradley"],
   "12-25":"Closed","12-26":"Closed",
   "12-28":["Gurdip"],"12-29":["Gurdip"],"12-30":["Gurdip"],"12-31":"TBC"
 };

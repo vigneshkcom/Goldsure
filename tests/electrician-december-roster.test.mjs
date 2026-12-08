@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {availableDates, bookingLimit, bookingWindowLimits, shiftFor, fieldworkerIds, dataforcePendingWorkers} from '../electrician-availability/availability.js';
+import {syncSchedule} from '../lib/electrician-schedule-sync.js';
+import {insertionCandidates, checkInsertionTiming} from '../lib/electrician-route-fit.js';
+
+test('Bradley has exactly three four-job afternoons and four twelve-job full days', () => {
+  const days = availableDates.filter(day => day.electricians.includes('Bradley'));
+  assert.deepEqual(days.map(day => day.date), ['16','17','18','21','22','23','24'].map(day => '2026-12-' + day));
+  for (const {date} of days) {
+    const afternoon = ['16','17','18'].includes(date.slice(-2));
+    assert.equal(bookingLimit(date, 'Bradley'), afternoon ? 4 : 12);
+    assert.deepEqual(bookingWindowLimits(date, 'Bradley'), afternoon ? {AM:0, PM:4} : {AM:6, PM:6});
+    if (afternoon) assert.deepEqual(shiftFor(date, 'Bradley'), {limit:4, startHour:14, endHour:18, label:'2 pm - 6 pm'});
+    else assert.equal(shiftFor(date, 'Bradley'), undefined);
+  }
+  assert.equal(fieldworkerIds.Bradley, undefined);
+  assert.ok(dataforcePendingWorkers.includes('Bradley'));
+});
+
+test('Gurdip is available on Christmas Eve with seven jobs split four AM and three PM', () => {
+  assert.ok(availableDates.find(day => day.date === '2026-12-24').electricians.includes('Gurdip'));
+  assert.equal(bookingLimit('2026-12-24', 'Gurdip'), 7);
+  assert.deepEqual(bookingWindowLimits('2026-12-24', 'Gurdip'), {AM:4, PM:3});
+});
+
+test('Mason standard days stop at nine while his special Saturday stays at six', () => {
+  assert.equal(bookingLimit('2026-12-16', 'Mason'), 9);
+  assert.deepEqual(bookingWindowLimits('2026-12-16', 'Mason'), {AM:5, PM:4});
+  assert.equal(bookingLimit('2026-12-12', 'Mason'), 6);
+  assert.equal(shiftFor('2026-12-22', 'Mason').startHour, 7);
+});
+
+test('pending Bradley does not call Dataforce or start a retry cooldown', async () => {
+  const names = [...new Set(availableDates.flatMap(day => day.electricians))];
+  let saved;
+  const result = await syncSchedule({
+    env:{SUPABASE_URL:'https://fixture.test', SUPABASE_SERVICE_ROLE_KEY:'fixture'},
+    fetchImpl:async (url, init) => url.includes('/rpc/')
+      ? Response.json([{payload:{cursor:names.indexOf('Bradley')}}])
+      : (saved = JSON.parse(init.body), new Response(null, {status:204})),
+    client:{authenticate:async () => assert.fail('Pending contractor cannot authenticate')}
+  });
+  assert.deepEqual(result, {skipped:true, pending:'Bradley'});
+  assert.equal(saved.payload.cursor, (names.indexOf('Bradley') + 1) % names.length);
+  assert.equal(saved.lease_token, null);
+  assert.equal(saved.failures, undefined);
+});
+
+test('afternoon shift driving checks run from 2 pm to 6 pm and normal days retain normal hours', () => {
+  const point = {lat:-27.4, lon:153};
+  assert.deepEqual(insertionCandidates([], point, point, 'AM', 60, true, 14, 18), []);
+  const [plan] = insertionCandidates([], point, point, 'PM', 60, true, 14, 18);
+  assert.equal(plan.windowStart, 840);
+  assert.equal(plan.windowEnd, 1080);
+  assert.equal(checkInsertionTiming(plan, [0,0]).startMinute, 840);
+  assert.equal(checkInsertionTiming({...plan, previousEnd:1020}, [0,0]), null);
+  assert.equal(checkInsertionTiming({...plan, previousEnd:1015}, [0,0]).endMinute, 1080);
+  const [normal] = insertionCandidates([], point, point, 'PM', 60, true);
+  assert.equal(normal.windowStart, 720);
+  assert.equal(normal.windowEnd, 960);
+  const [early] = insertionCandidates([], point, point, 'AM', 60, true, 7);
+  assert.equal(early.windowStart, 420);
+});

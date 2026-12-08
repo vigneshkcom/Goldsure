@@ -29,6 +29,7 @@
   .Nigel{--dot:#7cb518;--ink:#4d7c0f}
   .Peter{--dot:#14b8c4;--ink:#146570}
   .John{--dot:#f2711c;--ink:#a8420f}
+  .Bradley{--dot:#db2777;--ink:#9d174d}
 
   /* ---------- Top bar ---------- */
   .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:8px 10px 8px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px}
@@ -256,6 +257,7 @@
           <li><span class="chip Nigel">Nigel Green</span><p class="base-address">17 Campbell Street, Woodend QLD 4305</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=17%20Campbell%20Street%2C%20Woodend%20QLD%204305%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Nigel Green">View map ↗</a></li>
           <li><span class="chip Peter">Peter Bakker</span><p class="base-address">12/10 Park Avenue, East Brisbane QLD 4169</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=12%2F10%20Park%20Avenue%2C%20East%20Brisbane%20QLD%204169%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for Peter Bakker">View map ↗</a></li>
           <li><span class="chip John">John Willoughby</span><p class="base-address">177B Preston Road, Manly West QLD 4179</p><a class="base-map" href="https://www.google.com/maps/search/?api=1&amp;query=177B%20Preston%20Road%2C%20Manly%20West%20QLD%204179%2C%20Australia" target="_blank" rel="noopener noreferrer" aria-label="View map for John Willoughby">View map ↗</a></li>
+          <li><span class="chip Bradley">Bradley Hook</span><p class="base-address">Home address pending. Plan the furthest job first and the closest job to home last once confirmed.</p></li>
         </ul>
       </section>
     </details>
@@ -267,7 +269,7 @@
   <div class="legend" aria-label="Electricians">
     <span class="chip Gurdip">Gurdip</span><span class="chip Josh">Josh</span>
     <span class="chip Alex">Alex</span><span class="chip Mason">Mason</span>
-    <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span><span class="chip John">John</span>
+    <span class="chip Nigel">Nigel</span><span class="chip Peter">Peter</span><span class="chip John">John</span><span class="chip Bradley">Bradley</span>
   </div>
   <div class="key" aria-label="How to read the counts">
     <span>Booked / limit:</span>
@@ -332,6 +334,13 @@ function setSessionCounts(element, name, windowCounts, stale = false) {
   for (const window of ['AM', 'PM']) {
     const count = windowCounts?.[window];
     const known = Number.isInteger(count) && !stale;
+    if (limits[window] === 0 && !(count > 0)) {
+      const session = createElement('span', 'session full', 'N/A');
+      session.title = window + ': Not available. DO NOT BOOK.';
+      session.setAttribute('aria-label', session.title);
+      sessions.appendChild(session);
+      continue;
+    }
     const full = known && count >= limits[window];
     const excess = known ? Math.max(0, count - limits[window]) : 0;
     // The AM / PM column headings sit on the day's date line, so each pill only shows booked/limit.
@@ -435,7 +444,7 @@ function renderCalendar() {
           if (dataforcePendingWorkers.includes(worker)) chip.appendChild(createElement('span', 'battery-note', 'Bookings not yet linked'));
           const rule = bookingRule(dateKey(month, day), worker);
           const shift = shiftFor(dateKey(month, day), worker);
-          if (shift?.startHour) chip.appendChild(createElement('span', 'battery-note', shift.startHour + ' am start'));
+          if (shift?.label || shift?.startHour) chip.appendChild(createElement('span', 'battery-note', shift.label || shift.startHour + ' am start'));
           if (rule?.batteryOnly) chip.appendChild(createElement('span', 'battery-note', 'Battery alarms only'));
           if (rule) chip.title = rule.southGoldCoast ? 'Priority: South Gold Coast' : 'Priority: battery alarms only';
           setCount(count, null, worker);
