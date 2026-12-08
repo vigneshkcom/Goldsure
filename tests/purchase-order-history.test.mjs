@@ -6,6 +6,7 @@ import handler, { validatedPurchaseOrder } from '../api/smoke-alarms/reports/ind
 const env = { SUPABASE_URL: 'https://example.supabase.co/', SUPABASE_SERVICE_ROLE_KEY: 'service-key' };
 const rate = key => ({ key, quantity: 2 });
 const po = validatedPurchaseOrder({
+  sourceComplete: true,
   poNumber: 'PO for Alex Symonds - Week ending 11 Oct 2026',
   period: '5 Oct to 11 Oct 2026',
   weekEnding: '2026-10-11',

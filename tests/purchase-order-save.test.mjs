@@ -22,6 +22,7 @@ function page(fetch) {
 }
 
 const reviewed = {
+  sourceComplete: true,
   poNumber: 'PO for Test Electrician - Week ending 25 Oct 2026',
   electrician: { id: 1, name: 'Test Electrician', gstRegistered: true },
   jobs: [{ jobId: '37077', items: [{ key: 'battery', quantity: 2 }], cashOffset: 30 }],
@@ -77,7 +78,7 @@ test('Excel export does not save a PO history record', async () => {
 });
 
 
-test('Today selects today for both scheduled filters without loading or changing the PO', () => {
+test('Today selects today for both scheduled filters and invalidates the prior PO', () => {
   const p = page(() => { throw new Error('Today should not load jobs automatically'); });
   p.context.reviewed = reviewed;
   p.run('state.po=reviewed');
@@ -85,5 +86,5 @@ test('Today selects today for both scheduled filters without loading or changing
   const today = p.run('localDate(new Date())');
   assert.equal(p.element('from').value, today);
   assert.equal(p.element('to').value, today);
-  assert.equal(p.run('state.po'), reviewed);
+  assert.equal(p.run('state.po'), null);
 });

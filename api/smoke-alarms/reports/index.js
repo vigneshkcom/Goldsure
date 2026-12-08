@@ -596,6 +596,9 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Enter the Portal access PIN.' });
     }
     const request = body.xeroBill || {};
+    if (request.purchaseOrder?.sourceComplete !== true) {
+      return res.status(409).json({ error: 'Finish loading every selected Dataforce date before creating a Xero bill.' });
+    }
     const po = validatedPurchaseOrder(request.purchaseOrder);
     if (!po) return res.status(400).json({ error: 'The purchase order is incomplete.' });
     if (!(Number(po.totals.totalIncGst) > 0)) {
@@ -640,6 +643,9 @@ export default async function handler(req, res) {
     }
     try {
       if (request.action === 'save') {
+        if (request.purchaseOrder?.sourceComplete !== true) {
+          return res.status(409).json({ error: 'Finish loading every selected Dataforce date before saving a purchase order.' });
+        }
         const po = validatedPurchaseOrder(request.purchaseOrder);
         if (!po) return res.status(400).json({ error: 'The purchase order is incomplete.' });
         await recordPurchaseOrder(po, 'saved');
@@ -658,6 +664,9 @@ export default async function handler(req, res) {
   if (body.purchaseOrder !== undefined) {
     if (!purchaseOrderAccessAllowed(req)) {
       return res.status(401).json({ error: 'Enter the Portal access PIN.' });
+    }
+    if (body.purchaseOrder?.sourceComplete !== true) {
+      return res.status(409).json({ error: 'Finish loading every selected Dataforce date before generating a purchase order.' });
     }
     const { to, cc, subject } = body;
     const po = validatedPurchaseOrder(body.purchaseOrder);

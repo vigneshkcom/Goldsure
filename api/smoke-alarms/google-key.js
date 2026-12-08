@@ -55,6 +55,60 @@ const TEAM_SUGGESTION_CACHE_TTL_MS = 5 * 60 * 1000;
 const TEAM_SUGGESTION_MAX_JOBS = 10;
 const teamSuggestionCache = new Map();
 const teamSuggestionRateLimits = new Map();
+const PURCHASE_ORDER_CACHE_TTL_MS = 10 * 60 * 1000;
+const purchaseOrderDayCache = new Map();
+const dataforceCoordinator = globalThis.__goldsureDataforceCoordinator || (globalThis.__goldsureDataforceCoordinator = {
+  tail: Promise.resolve(),
+  nextRequestAt: 0,
+  cooldownUntil: 0,
+  token: '',
+  tokenClientId: '',
+  tokenExpiresAt: 0,
+  tokenPromise: null,
+});
+
+const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+function dataforceTiming() {
+  return {
+    minIntervalMs: Math.max(0, Number(process.env.DATAFORCE_MIN_INTERVAL_MS || 750)),
+    retryBaseMs: Math.max(1, Number(process.env.DATAFORCE_RETRY_BASE_MS || 1500)),
+    maxAttempts: Math.max(1, Math.min(8, Number(process.env.DATAFORCE_MAX_ATTEMPTS || 6))),
+  };
+}
+
+function retryAfterMilliseconds(response, attempt = 0) {
+  const header = String(response?.headers?.get?.('retry-after') || '').trim();
+  let delay = 0;
+  if (/^\d+(\.\d+)?$/.test(header)) delay = Math.ceil(Number(header) * 1000);
+  else if (header) {
+    const date = Date.parse(header);
+    if (Number.isFinite(date)) delay = Math.max(0, date - Date.now());
+  }
+  const { retryBaseMs } = dataforceTiming();
+  return Math.min(120000, Math.max(delay, retryBaseMs * (2 ** attempt)));
+}
+
+async function coordinatedDataforceFetch(url, init, operation = 'request') {
+  const { maxAttempts, minIntervalMs } = dataforceTiming();
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    let release;
+    const previous = dataforceCoordinator.tail;
+    dataforceCoordinator.tail = new Promise(resolve => { release = resolve; });
+    await previous.catch(() => {});
+    try {
+      const waitMs = Math.max(0, dataforceCoordinator.nextRequestAt - Date.now(), dataforceCoordinator.cooldownUntil - Date.now());
+      if (waitMs) await sleep(waitMs);
+      const response = await fetch(url, init);
+      dataforceCoordinator.nextRequestAt = Date.now() + minIntervalMs;
+      if (response.status !== 429 || attempt === maxAttempts - 1) return response;
+      dataforceCoordinator.cooldownUntil = Math.max(dataforceCoordinator.cooldownUntil, Date.now() + retryAfterMilliseconds(response, attempt));
+    } finally {
+      release();
+    }
+  }
+  throw new Error(`Dataforce ${operation} retry loop ended unexpectedly.`);
+}
 
 function send(res, status, payload) {
   res.status(status).json(payload);
@@ -86,12 +140,24 @@ function dataforceConfig() {
 }
 
 async function dataforceToken() {
+  const { clientId } = dataforceConfig();
+  if (dataforceCoordinator.tokenClientId === clientId && dataforceCoordinator.token && dataforceCoordinator.tokenExpiresAt > Date.now() + 30000) return dataforceCoordinator.token;
+  if (dataforceCoordinator.tokenPromise) return dataforceCoordinator.tokenPromise;
+  dataforceCoordinator.tokenPromise = requestDataforceToken();
+  try {
+    return await dataforceCoordinator.tokenPromise;
+  } finally {
+    dataforceCoordinator.tokenPromise = null;
+  }
+}
+
+async function requestDataforceToken() {
   const { clientId, clientSecret } = dataforceConfig();
   const body = new URLSearchParams({
     grant_type: DATAFORCE_GRANT_TYPE,
     scope: 'appointment customer fieldworker job'
   });
-  const response = await fetch(`${DATAFORCE_BASE_URL}/authorization/token`, {
+  const response = await coordinatedDataforceFetch(`${DATAFORCE_BASE_URL}/authorization/token`, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
@@ -99,10 +165,13 @@ async function dataforceToken() {
       Accept: 'application/json'
     },
     body
-  });
+  }, 'authentication');
   if (!response.ok) throw dataforceResponseError(response, 'authentication');
   const payload = await response.json();
   if (!payload.access_token) throw new Error('Dataforce did not return an access token.');
+  dataforceCoordinator.token = payload.access_token;
+  dataforceCoordinator.tokenClientId = clientId;
+  dataforceCoordinator.tokenExpiresAt = Date.now() + Math.max(60000, (Number(payload.expires_in) || 3600) * 1000);
   return payload.access_token;
 }
 
@@ -115,7 +184,7 @@ function dataforceResponseError(response, operation = 'request') {
 }
 
 async function dataforceFetch(token, path, init = {}) {
-  const response = await fetch(`${DATAFORCE_BASE_URL}${path}`, {
+  const response = await coordinatedDataforceFetch(`${DATAFORCE_BASE_URL}${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -129,7 +198,7 @@ async function dataforceFetch(token, path, init = {}) {
 }
 
 async function dataforceOptionalFetch(token, path) {
-  const response = await fetch(`${DATAFORCE_BASE_URL}${path}`, {
+  const response = await coordinatedDataforceFetch(`${DATAFORCE_BASE_URL}${path}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
   if (response.status === 404) return null;
@@ -777,6 +846,27 @@ async function dataforcePurchaseOrderPreview(startDate, endDate) {
   return { startDate, endDate, rates: purchaseOrderRateCard(), workers, rows };
 }
 
+async function cachedPurchaseOrderPreview(startDate, endDate) {
+  if (startDate !== endDate) return dataforcePurchaseOrderPreview(startDate, endDate);
+  const now = Date.now();
+  const existing = purchaseOrderDayCache.get(startDate);
+  if (existing?.value && existing.expiresAt > now) {
+    return { ...existing.value, cache: { hit: true, fetchedAt: existing.fetchedAt, expiresAt: existing.expiresAt } };
+  }
+  if (existing?.promise) return existing.promise;
+  const promise = dataforcePurchaseOrderPreview(startDate, endDate).then(value => {
+    const fetchedAt = Date.now();
+    const entry = { value, fetchedAt, expiresAt: fetchedAt + PURCHASE_ORDER_CACHE_TTL_MS };
+    purchaseOrderDayCache.set(startDate, entry);
+    return { ...value, cache: { hit: false, fetchedAt, expiresAt: entry.expiresAt } };
+  }).catch(error => {
+    purchaseOrderDayCache.delete(startDate);
+    throw error;
+  });
+  purchaseOrderDayCache.set(startDate, { promise });
+  return promise;
+}
+
 async function dataforceAppointmentsBetween(token, startDate, endDate) {
   const { instance } = dataforceConfig();
   const appointments = [];
@@ -1158,7 +1248,7 @@ export default async function handler(req, res) {
       if (!Number.isFinite(days) || days < 1 || days > 31) {
         return send(res, 400, { error: 'Choose a date range between 1 and 31 days.' });
       }
-      return send(res, 200, await dataforcePurchaseOrderPreview(startDate, endDate));
+      return send(res, 200, await cachedPurchaseOrderPreview(startDate, endDate));
     }
 
     if (action === 'dataforce-ghl-preview') {

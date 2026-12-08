@@ -370,6 +370,7 @@ test('sends reviewed purchase-order and install-summary emails with editable rec
   };
   try {
     const purchaseOrder = {
+      sourceComplete: true,
       poNumber: 'PO for Alex Symonds - Week ending 20 Sep 2026',
       issueDate: '24 Sep 2026',
       period: '14 Sep 2026 to 20 Sep 2026',
@@ -438,4 +439,23 @@ test('sends reviewed purchase-order and install-summary emails with editable rec
       else process.env[key] = value;
     }
   }
+});
+
+test('report endpoint refuses an incomplete Dataforce range', async () => {
+  const response = responseRecorder();
+  await reportsHandler({
+    method: 'POST',
+    headers: {},
+    body: {
+      download: true,
+      purchaseOrder: {
+        sourceComplete: false,
+        poNumber: 'PO incomplete',
+        electrician: { name: 'Test' },
+        jobs: [{ jobId: '1', items: [{ key: 'battery', quantity: 1 }] }],
+      },
+    },
+  }, response);
+  assert.equal(response.statusCode, 409);
+  assert.match(response.body.error, /Finish loading every selected Dataforce date/);
 });
