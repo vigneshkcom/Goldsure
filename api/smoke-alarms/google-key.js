@@ -71,10 +71,10 @@ const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, millise
 
 function dataforceTiming() {
   return {
-    // One-at-a-time calls remove the burst that caused 429s. A short gap keeps
-    // a busy PO day inside Vercel's 60-second function limit; any real 429 then
-    // pauses the entire queue for Retry-After (or exponential backoff).
-    minIntervalMs: Math.max(0, Number(process.env.DATAFORCE_MIN_INTERVAL_MS || 250)),
+    // One-at-a-time calls remove the burst that caused 429s without spending
+    // the 60-second function budget on an artificial gap. A real 429 pauses the
+    // entire queue for Retry-After (or exponential backoff) before it resumes.
+    minIntervalMs: Math.max(0, Number(process.env.DATAFORCE_MIN_INTERVAL_MS || 0)),
     retryBaseMs: Math.max(1, Number(process.env.DATAFORCE_RETRY_BASE_MS || 1500)),
     maxAttempts: Math.max(1, Math.min(8, Number(process.env.DATAFORCE_MAX_ATTEMPTS || 6))),
   };
