@@ -21,7 +21,7 @@ export function getAvailabilityStartDate(now = new Date()) {
 export const unavailableDays = {};
 export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
 
-export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 11, Nigel: 8, Peter: 8, John: 7 };
+export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 9, Nigel: 8, Peter: 8, John: 7 };
 export const fieldworkerIds = { Alex: 1009, Gurdip: 1011, Josh: 1013, Mason: 1012, Nigel: 1014, Peter: 1015, John: 1016 };
 
 // Workers without a confirmed fieldworker ID remain visible without booking sync.
