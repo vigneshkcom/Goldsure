@@ -191,16 +191,37 @@
       return totals;
     }
 
+    const DATAFORCE_DAY_DELAY_MS=750,DATAFORCE_MAX_ATTEMPTS=4;
+    const sleep=milliseconds=>new Promise(resolve=>setTimeout(resolve,milliseconds));
+    function datesBetween(from,to){const dates=[];let current=new Date(`${from}T00:00:00Z`),end=new Date(`${to}T00:00:00Z`);while(current<=end&&dates.length<32){dates.push(current.toISOString().slice(0,10));current.setUTCDate(current.getUTCDate()+1)}return dates}
+    function retryDelay(response,attempt){const header=String(response.headers.get('Retry-After')||'').trim();let delay=0;if(/^\d+(\.\d+)?$/.test(header))delay=Math.ceil(Number(header)*1000);else if(header){const date=Date.parse(header);if(Number.isFinite(date))delay=Math.max(0,date-Date.now())}return Math.min(60000,Math.max(delay,2000*(2**attempt)))}
+    async function waitForRetry(milliseconds,message){const deadline=Date.now()+milliseconds;do{const seconds=Math.max(1,Math.ceil((deadline-Date.now())/1000));showNotice(`${message} Retrying in ${seconds}s.`);await sleep(Math.min(1000,Math.max(0,deadline-Date.now())))}while(Date.now()<deadline)}
+    async function loadDataforceDay(date,index,total){
+      for(let attempt=0;attempt<DATAFORCE_MAX_ATTEMPTS;attempt+=1){
+        showNotice(`Loading day ${index+1} of ${total}: ${friendly(date)}${attempt?` (attempt ${attempt+1} of ${DATAFORCE_MAX_ATTEMPTS})`:''}...`);$('load').textContent=`Loading ${index+1}/${total}`;
+        const response=await fetch('/api/smoke-alarms/google-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'purchase-order-preview',startDate:date,endDate:date})});
+        const data=await response.json().catch(()=>({}));if(response.ok)return data;
+        const rateLimited=response.status===429||/\(429\)/.test(String(data.error||''));
+        if(!rateLimited||attempt===DATAFORCE_MAX_ATTEMPTS-1){const error=new Error(data.error||`Dataforce request failed (${response.status})`);error.date=date;error.attempts=attempt+1;throw error}
+        await waitForRetry(retryDelay(response,attempt),`Dataforce is rate limiting ${friendly(date)} (attempt ${attempt+1} of ${DATAFORCE_MAX_ATTEMPTS}).`);
+      }
+    }
     async function loadJobs(){
       hideNotice();const from=$('from').value,to=$('to').value;
       if(!from||!to){showNotice('Choose a scheduled from and scheduled to date.','error');return}
-      const button=$('load');button.disabled=true;button.textContent='Loading Dataforce...';
+      const dates=datesBetween(from,to);if(!dates.length||dates[0]!==from||dates[dates.length-1]!==to){showNotice('Choose a date range between 1 and 31 days.','error');return}
+      const button=$('load'),rowsByJob=new Map(),workersById=new Map();button.disabled=true;button.textContent='Loading 0/'+dates.length;
       try{
-        const response=await fetch('/api/smoke-alarms/google-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'purchase-order-preview',startDate:from,endDate:to})});
-        const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||`Dataforce request failed (${response.status})`);
-        state.additionalLines=[];state.rows=(Array.isArray(data.rows)?data.rows:[]).map(initialiseRow);state.workers=Array.isArray(data.workers)?data.workers:[];populateWorkers();
-        showNotice(`Loaded ${state.rows.length} completed job${state.rows.length===1?'':'s'} from Dataforce.`,'success');render();
-      }catch(error){showNotice(error.message||'Could not load completed Dataforce jobs.','error')}
+        for(let index=0;index<dates.length;index+=1){
+          const data=await loadDataforceDay(dates[index],index,dates.length);
+          (Array.isArray(data.rows)?data.rows:[]).forEach(row=>rowsByJob.set(String(row.jobId),row));
+          (Array.isArray(data.workers)?data.workers:[]).forEach(worker=>workersById.set(String(worker.id),worker));
+          showNotice(`Loaded day ${index+1} of ${dates.length}: ${friendly(dates[index])}. ${rowsByJob.size} completed job${rowsByJob.size===1?'':'s'} found so far.`);
+          if(index<dates.length-1)await sleep(DATAFORCE_DAY_DELAY_MS);
+        }
+        state.additionalLines=[];state.rows=[...rowsByJob.values()].map(initialiseRow);state.workers=[...workersById.values()].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));populateWorkers();
+        showNotice(`Loaded all ${dates.length} day${dates.length===1?'':'s'} successfully: ${state.rows.length} completed job${state.rows.length===1?'':'s'} from Dataforce.`,'success');render();
+      }catch(error){showNotice(`Loading stopped on ${friendly(error.date)}${error.attempts?` after ${error.attempts} attempt${error.attempts===1?'':'s'}`:''}. No partial results were shown and the previous results were left unchanged. ${error.message||'Could not load completed Dataforce jobs.'}`,'error')}
       finally{button.disabled=false;button.textContent='Load completed jobs'}
     }
 

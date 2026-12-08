@@ -100,10 +100,18 @@ async function dataforceToken() {
     },
     body
   });
-  if (!response.ok) throw new Error(`Dataforce authentication failed (${response.status}).`);
+  if (!response.ok) throw dataforceResponseError(response, 'authentication');
   const payload = await response.json();
   if (!payload.access_token) throw new Error('Dataforce did not return an access token.');
   return payload.access_token;
+}
+
+function dataforceResponseError(response, operation = 'request') {
+  const status = Number(response?.status) || 502;
+  const retryAfter = String(response?.headers?.get?.('retry-after') || '').trim();
+  const error = Object.assign(new Error(`Dataforce ${operation} failed (${status}).`), { status });
+  if (retryAfter) error.retryAfter = retryAfter;
+  return error;
 }
 
 async function dataforceFetch(token, path, init = {}) {
@@ -116,7 +124,7 @@ async function dataforceFetch(token, path, init = {}) {
       ...(init.headers || {})
     }
   });
-  if (!response.ok) throw new Error(`Dataforce request failed (${response.status}).`);
+  if (!response.ok) throw dataforceResponseError(response);
   return response.json();
 }
 
@@ -125,7 +133,7 @@ async function dataforceOptionalFetch(token, path) {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`Dataforce request failed (${response.status}).`);
+  if (!response.ok) throw dataforceResponseError(response);
   return response.json();
 }
 
@@ -703,7 +711,9 @@ async function dataforcePurchaseOrderPreview(startDate, endDate) {
   dataforceWorkers.forEach(worker => workersById.set(worker.id, worker));
   // Appointments have already passed the PO completion check above.
   const groupedJobs = groupAppointmentsByJob(appointments);
-  const rows = await mapWithConcurrency(groupedJobs, 5, async job => {
+  // Keep each day's enrichment deliberately gentle. The purchase-order page
+  // also loads one day at a time, so this is the remaining Dataforce fan-out.
+  const rows = await mapWithConcurrency(groupedJobs, 2, async job => {
     const appointment = job.representative || {};
     const workerId = Number(appointment.fieldworkerId);
     const worker = workersById.get(workerId) || normaliseFieldworker({
@@ -1217,6 +1227,7 @@ export default async function handler(req, res) {
     return send(res, 400, { error: 'Unknown Route Planner action.' });
   } catch (error) {
     console.error('Route Planner API error:', error);
+    if (error.status === 429 && error.retryAfter) res.setHeader('Retry-After', error.retryAfter);
     return send(res, error.status || 502, { error: error.message || 'Route Planner request failed.' });
   }
 }
