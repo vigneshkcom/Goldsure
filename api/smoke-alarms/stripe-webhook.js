@@ -1,10 +1,5 @@
-import {pushCalculatorStatus} from '../../lib/smoke-calculator-booking.js';
-import {syncSmokeBookingPayment} from '../../lib/smoke-dataforce-payment.js';
-
-import { BOOKING_FEE_CENTS, isValidQuoteToken, verifyStripeSignature } from '../../lib/smoke-stripe.js';
-
-import { syncSmokeBookingPaymentNote, syncPaidSmokeAlarmStage } from '../../lib/ghl-smoke-alarm-stage.js';
-import { queuePaymentCorrection } from '../../lib/smoke-acceptance-notifications.js';
+import {recordSmokeStripePayment} from '../../lib/smoke-payment-followups.js';
+import {BOOKING_FEE_CENTS, isValidQuoteToken, verifyStripeSignature} from '../../lib/smoke-stripe.js';
 
 // Stripe needs the exact raw body to verify the signature.
 export const config = { api: { bodyParser: false } };
@@ -38,86 +33,20 @@ export default async function handler(req, res) {
     return res.status(200).json({ received: true, ignored: true });
   }
   const token = session.metadata?.quote_token || session.client_reference_id;
-  if (!isValidQuoteToken(token) || session.amount_total !== BOOKING_FEE_CENTS || String(session.currency).toLowerCase() !== 'aud') {
+  if (!session.id || !isValidQuoteToken(token) || session.amount_total !== BOOKING_FEE_CENTS || String(session.currency).toLowerCase() !== 'aud') {
     console.error('[Smoke Stripe] Unexpected paid session', session?.id, session?.amount_total);
     return res.status(200).json({ received: true, ignored: true });
   }
 
-  const base = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
-  const headers = base && key ? { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' } : null;
-  const rowUrl = headers ? `${base}/rest/v1/quote_emails?quote_token=eq.${encodeURIComponent(token)}` : '';
-
-  if (!headers) return res.status(503).json({ error: 'Payment database is not configured.' });
   try {
-    if (headers) {
-      // Preserve the first confirmed payment stamp across Stripe retries.
-      // Needs the columns from supabase/migrations/20261124000000_smoke_booking_fee_payment.sql.
-      const mark = await fetch(`${rowUrl}&booking_fee_paid_at=is.null`, {
-        method: 'PATCH', headers: { ...headers, Prefer: 'return=representation' },
-        body: JSON.stringify({
-          booking_fee_paid_at: new Date().toISOString(),
-          booking_fee_amount: session.amount_total / 100,
-          stripe_checkout_session_id: session.id,
-          stripe_payment_intent_id: session.payment_intent || null,
-        }),
-      });
-      if (!mark.ok) throw new Error(`Could not record payment (${mark.status})`);
-    }
+    const createdAt = Number(event.created) * 1000;
+    await recordSmokeStripePayment({quoteToken: token, session,
+      paidAt: Number.isFinite(createdAt) && createdAt > 0 ? new Date(createdAt).toISOString() : new Date().toISOString()});
+    return res.status(200).json({received: true, followups_queued: true});
   } catch (error) {
-    console.error('[Smoke Stripe] Quote update failed', error.message);
-    return res.status(500).json({ error: 'Could not record payment; retry required.' });
+    console.error('[Smoke Stripe] Payment persistence failed', session.id, error.message);
+    return res.status(500).json({error: 'Could not durably record payment; retry required.'});
   }
-
-  if (String(token).startsWith('calc-')) {
-    try { await pushCalculatorStatus(token); }
-    catch (error) { console.error('[Calculator Stripe payment]',error.message);return res.status(500).json({error:'Payment recorded; calculator tracker update needs retry.'}); }
-  }
-
-  // Both portal quotes and calc- quotes use the same verified payment path.
-  // Keep CRM/email work running during a Dataforce outage; Stripe and the
-  // durable worker retry the ledger sync without creating duplicate credits.
-  let dataforcePayment;
-  try { dataforcePayment = await syncSmokeBookingPayment({quoteToken:token,checkoutSessionId:session.id}); }
-  catch(error){console.error('[Smoke Stripe] Dataforce payment sync failed',error.message);dataforcePayment={synced:false,status:'pending'};}
-
-  // The durable worker sends a correction only if the original email was unpaid.
-  try {
-    await queuePaymentCorrection({ quoteToken: token });
-  } catch (error) {
-    console.error('[Smoke Stripe] Payment correction queue failed', error.message);
-    return res.status(500).json({ error: 'Payment recorded; notification queue needs retry.' });
-  }
-
-  // Retry the GHL payment note even when an earlier delivery recorded payment.
-  let paymentNote;
-  try {
-    paymentNote = await syncSmokeBookingPaymentNote({ quoteToken: token, checkoutSessionId: session.id });
-  } catch (error) {
-    console.error('[Smoke Stripe] GHL payment note failed', error.message);
-    paymentNote = { synced: false, reason: 'ghl-note-failed-network' };
-  }
-
-  if (!paymentNote.synced) {
-    console.error('[Smoke Stripe] GHL payment note needs retry', paymentNote.reason);
-    return res.status(500).json({ error: 'Payment recorded; GHL payment note needs retry.' });
-  }
-  // Verified payment advances the same opportunity into the paid stage.
-  // Repeated events preserve paid, scheduled and won/installed opportunities.
-  let paymentStage;
-  try {
-    paymentStage = await syncPaidSmokeAlarmStage({ quoteToken: token, checkoutSessionId: session.id });
-  } catch (error) {
-    console.error('[Smoke Stripe] GHL paid stage failed', error.message);
-    paymentStage = { moved: false, reason: 'ghl-stage-failed-network' };
-  }
-  if (!paymentStage.synced) {
-    console.error('[Smoke Stripe] GHL paid stage needs retry', paymentStage.reason);
-    return res.status(500).json({ error: 'Payment recorded; GHL Payment Received stage needs retry.' });
-  }
-  if(!dataforcePayment.synced)return res.status(500).json({error:'Payment received; Dataforce payment sync needs retry or review.',dataforce_payment_status:dataforcePayment.status});
-  return res.status(200).json({ received: true, ghl_payment_note_synced: true, ghl_payment_received_synced: true,
-    dataforce_payment_synced:true,dataforce_job_id:dataforcePayment.jobId,dataforce_transaction_id:dataforcePayment.transactionId });
 }
 
 

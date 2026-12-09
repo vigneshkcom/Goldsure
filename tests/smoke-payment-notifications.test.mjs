@@ -7,6 +7,8 @@ import { bookingFeeNotice, hasReceivedBookingFee } from '../lib/smoke-booking-no
 import webhook from '../api/smoke-alarms/stripe-webhook.js';
 import {paymentFixture} from './helpers/smoke-payment-fixture.mjs';
 import {smokeGhlStoreFixture} from './helpers/smoke-ghl-store-fixture.mjs';
+import {followupFixture} from './helpers/smoke-followup-fixture.mjs';
+import {reconcileSmokePaymentFollowups} from '../lib/smoke-payment-followups.js';
 
 const read = p => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
 const token = '123e4567-e89b-12d3-a456-426614174000';
@@ -72,6 +74,7 @@ for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and
   const token=quoteToken;
   const ledger=paymentFixture(token);
   const store=smokeGhlStoreFixture();
+  const outbox=followupFixture();
   const sent = [];
   const notes = [];
   let paymentNoteFailures = 1;
@@ -95,6 +98,7 @@ for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and
   process.env.SMOKE_CALCULATOR_BRIDGE_SECRET = 'fixture';
   let paid = false;
   global.fetch = async (url, init = {}) => {
+    if(outbox.handles(url))return outbox.fetch(url,init);
     if(store.handles(url))return store.fetch(url,init);
     if (String(url).includes('/rest/v1/smoke_booking_payments') || String(url).startsWith('https://asap-api.dataforce.com.au/')) return ledger.fetchImpl(url,init);
     if (String(url).includes('/rest/v1/smoke_calculator_bookings')) return new Response(JSON.stringify([{lead_token:token.replace(/^calc-/,''),dataforce_job_id:37547,ghl_accepted_at:new Date().toISOString()}]));
@@ -105,7 +109,7 @@ for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and
     }
     if (String(url).includes('/rest/v1/quote_emails')) {
       if (init.method === 'PATCH') {
-        const rows = paid ? [] : [{ customer_name: 'Example Customer' }]; paid = true;
+        const rows = paid ? [] : [{ customer_name: 'Example Customer', ...JSON.parse(init.body) }]; paid = true;
         return new Response(JSON.stringify(rows));
       }
       return new Response(JSON.stringify([{
@@ -150,13 +154,21 @@ for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and
   const unpaid = structuredClone(event); unpaid.data.object.payment_status = 'unpaid';
   assert.equal((await invoke(unpaid)).body.ignored, true);
   assert.equal(sent.length, 0);
-  assert.equal((await invoke(event)).code, 500, 'GHL failures must ask Stripe to retry');
+  assert.equal((await invoke(event)).code, 200, 'Durable follow-ups acknowledge Stripe before external work');
+  assert.equal(notes.length, 0, 'The webhook makes no GHL calls');
+  assert.equal(ledger.credits, 0, 'The webhook makes no Dataforce calls');
+  async function work() {
+    for(const row of outbox.rows.values())row.next_attempt_at=new Date(0).toISOString();
+    return reconcileSmokePaymentFollowups();
+  }
+  assert.equal((await work()).retried, 1, 'GHL failures are retained by the worker');
   assert.equal(sent.length, 0);
-  assert.equal((await invoke(event)).code, 500, 'Stage failures must also ask Stripe to retry');
+  await work();
   const complete = await invoke(event);
+  await work();
   assert.equal(complete.code, 200);
-  assert.equal(complete.body.ghl_payment_received_synced, true);
-  assert.equal(complete.body.dataforce_payment_synced, true);
+  assert.equal(complete.body.followups_queued, true);
+  assert.ok(outbox.rows.get(token).completed_at);
   assert.equal(ledger.credits,1);
   assert.equal(opportunityStage, 'payment-received');
   assert.equal(stageUpdates, 1);
@@ -167,11 +179,13 @@ for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and
   assert.match(notes[1].body, /^\$33 paid via Stripe/);
   assert.match(notes[1].body, /Stripe checkout: cs_fixture/);
   assert.equal((await invoke(event)).code, 200);
+  await work();
   assert.equal(notes.length, 2, 'Stripe retries must not add a second payment note');
   assert.equal(stageUpdates, 1, 'Do not update an opportunity already in Payment Received');
   assert.equal(ledger.credits,1,'Stripe retries must never create a second Dataforce payment');
   opportunityStage='won';
   assert.equal((await invoke(event)).code,200);
+  await work();
   assert.equal(opportunityStage,'won','Late Stripe retries must preserve Won/Installed');
   assert.equal(stageUpdates,1);
 });

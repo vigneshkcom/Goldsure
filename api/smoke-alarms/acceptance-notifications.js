@@ -1,6 +1,7 @@
 import {reconcileCalculatorBookings} from '../../lib/smoke-calculator-booking.js';
 import { dispatchAcceptanceEmails } from '../../lib/smoke-acceptance-notifications.js';
 import { reconcileSmokeBookingPayments } from '../../lib/smoke-dataforce-payment.js';
+import { reconcileSmokePaymentFollowups } from '../../lib/smoke-payment-followups.js';
 
 // Version 2 dispatches five-minute notifications and verified late receipts.
 
@@ -11,6 +12,10 @@ export default async function handler(req, res) {
   }
   res.setHeader('Cache-Control', 'no-store');
   try {
+    const paymentFollowups = await reconcileSmokePaymentFollowups().catch(error => {
+      console.error('[Smoke payment follow-ups]', error.message);
+      return {failed: 1};
+    });
     const dataforcePayments = await reconcileSmokeBookingPayments().catch(error => {
       console.error('[Smoke payment recovery]', error.message);
       return {failed:1};
@@ -20,6 +25,7 @@ export default async function handler(req, res) {
       return {failed: 1};
     });
     const result = await dispatchAcceptanceEmails();
+    result.payment_followups = paymentFollowups;
     result.dataforce_payments = dataforcePayments;
     result.calculator_bookings = calculatorBookings;
     return res.status(result.failed ? 502 : 200).json(result);
