@@ -1,13 +1,16 @@
 ﻿// api/send-report.js
 // Goldsure â€" Smoke Alarms Daily Report
 //
-// Cron: "0 6 * * 1-5" -> 06:00 UTC = 5:00 PM AEDT (UTC+11)
+// Daily report paused at the user's request. Restore the cron and clear
+// DAILY_REPORT_PAUSED when report emails should resume.
 //
 // Required Vercel Environment Variables:
 //   HOSTINGER_MAILBOX_RESOURCE_ID, HOSTINGER_MAIL_API_TOKEN,
 //   GHL_API_KEY, GHL_LOCATION_ID, META_TOKEN, REPORT_RECIPIENTS, CRON_SECRET
 
 import { hasHostingerMailConfig, sendHostingerMail } from '../../lib/hostinger-mail.js';
+
+const DAILY_REPORT_PAUSED = true;
 
 const GHL_LOCATION_ID = process.env.GHL_LOCATION_ID;
 const SMOKE_ACCOUNT   = 'act_1420815159464502';
@@ -745,6 +748,10 @@ function buildEmail({ today, last7, prior7, dailyDates, dateStr, smoke, hws }) {
 
 // Handler
 export default async function handler(req, res) {
+  if (DAILY_REPORT_PAUSED) {
+    return res.status(200).json({ ok: true, paused: true, message: 'Goldsure Daily Report is on hold.' });
+  }
+
   const secret = process.env.CRON_SECRET || '';
   if (secret && req.headers['authorization'] !== `Bearer ${secret}`) {
     return res.status(401).json({ error: 'Unauthorized' });
