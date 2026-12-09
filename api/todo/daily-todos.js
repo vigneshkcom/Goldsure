@@ -154,7 +154,7 @@ export default async function handler(req, res) {
     }
 
     const results = [];
-    for (const [name, email] of Object.entries(AGENT_EMAILS).filter(([name]) => name !== 'Amit')) {
+    for (const [name, email] of Object.entries(AGENT_EMAILS).filter(([name, email]) => name !== 'Amit' && email)) {
       const assigned = tasks.filter(task => task.assignee === name);
       const message = personalEmail({ name, tasks: assigned, today: local.date, origin });
       try {

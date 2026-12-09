@@ -236,7 +236,6 @@ test('QLD smoke alarm promo uses its own WorkDrive destination and safe browser 
     'config.uploadedStageNames.length',
     'postGhlNoteWithRetry(knownPhone, noteBody)',
     'success: true, noteAdded',
-    "'shanira@goldsure.com.au'",
     "'alda@goldsure.com.au'",
   ]) assert.ok(api.includes(marker), `missing smoke promo upload marker ${marker}`);
 });
@@ -389,7 +388,7 @@ test('Hot Water photo notifications use the exact state-specific recipient lists
 
   const nswStart = api.indexOf("if (product === 'hws-nsw')");
   const nswBlock = api.slice(nswStart, api.indexOf('\n  }', nswStart));
-  assert.match(nswBlock, /notifyRecipients: \['vignesh@goldsure\.com\.au', 'shanira@goldsure\.com\.au', 'david@goldsure\.com\.au'\]/);
+  assert.match(nswBlock, /notifyRecipients: \['vignesh@goldsure\.com\.au', 'david@goldsure\.com\.au'\]/);
   assert.doesNotMatch(nswBlock, /info@goldsure\.com\.au/);
 
   const genericHwsBlock = api.slice(api.indexOf("uploadPath: '/u'"), api.indexOf('\n  };', api.indexOf("uploadPath: '/u'")));

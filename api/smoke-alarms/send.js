@@ -336,10 +336,10 @@ export default async function handler(req, res) {
   // ════════════════════════════════════════════════════════════
   const emailSubject = (updateToken ? 'Your Updated Smoke Alarm Quote ' : 'Your Smoke Alarm Quote ') + quoteNumber + ' | Goldsure';
   // BCC the sending agent (firstname@goldsure.com.au) and vignesh@. Deduped, and
-  // the agent is skipped if we can't derive a name.
+  // the agent is skipped if the name is missing or notifications are disabled.
   const agentFirst = String(agent_name || '').trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, '');
   const bccList = [...new Set([
-    ...(agentFirst ? [`${agentFirst}@goldsure.com.au`] : []),
+    ...(agentFirst && agentFirst !== 'shanira' ? [`${agentFirst}@goldsure.com.au`] : []),
     'vignesh@goldsure.com.au',
   ])];
 

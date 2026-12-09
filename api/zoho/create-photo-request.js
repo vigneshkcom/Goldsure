@@ -94,7 +94,6 @@ function productConfig(value) {
       pipelineNameHints: [],
       uploadedStageNames: [],
       notifyRecipients: [
-        'shanira@goldsure.com.au',
         'vignesh@goldsure.com.au',
         'alda@goldsure.com.au',
         'david@goldsure.com.au',
@@ -124,7 +123,7 @@ function productConfig(value) {
       pipelineIdEnv: NSW_HWS_PIPELINE_ID_ENV,
       pipelineNameHints: NSW_HWS_PIPELINE_NAME_HINTS,
       uploadedStageNames: ['Photos Received'],
-      notifyRecipients: ['vignesh@goldsure.com.au', 'shanira@goldsure.com.au', 'david@goldsure.com.au'],
+      notifyRecipients: ['vignesh@goldsure.com.au', 'david@goldsure.com.au'],
     };
   }
   return {
