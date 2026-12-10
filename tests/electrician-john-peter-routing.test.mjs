@@ -32,11 +32,11 @@ test('a first-booking preview can draw one suggested stop from the base and back
  assert.equal(route.orderedStopIds[0],'suggested-booking');
  context.state.jobs=[];assert.equal(context.ready(),false);
 });
-const dates=['07','08','09','10','11','14','15','16','17','18','21','22'].map(day=>'2026-12-'+day);
-test('John has exactly twelve weekdays, seven jobs daily and Dataforce ID 1016',()=>{
+const dates=['07','08','09','10','11','14','15','16','17','18','21','22','23'].map(day=>'2026-12-'+day);
+test('John has exactly thirteen weekdays, six jobs daily and Dataforce ID 1016',()=>{
  assert.equal(fieldworkerIds.John,1016);
  assert.deepEqual(availableDates.filter(day=>day.electricians.includes('John')).map(day=>day.date),dates);
- for(const date of dates){assert.equal(bookingLimit(date,'John'),7);assert.deepEqual(bookingWindowLimits(date,'John'),{AM:4,PM:3});}
+ for(const date of dates){assert.equal(bookingLimit(date,'John'),6);assert.deepEqual(bookingWindowLimits(date,'John'),{AM:3,PM:3});}
 });
 
 test('John sync reads his confirmed worker, retaining other worker snapshots',async()=>{
@@ -85,8 +85,8 @@ test('fresh empty John and Peter days reach the availability API; stale days do 
  try{
   const john=(await request('Manly West 4179')).candidates.filter(m=>m.name==='John');
   assert.ok(john.some(m=>m.date==='2026-12-07'&&m.routePreview.workerId===1016));
-  assert.ok(john.every(m=>dates.includes(m.date)&&m.remaining===7));
-  assert.equal(new Set(john.map(m=>m.date)).size,12);
+  assert.ok(john.every(m=>dates.includes(m.date)&&m.remaining===6));
+  assert.equal(new Set(john.map(m=>m.date)).size,13);
   const peter=(await request('East Brisbane 4169')).candidates.filter(m=>m.name==='Peter');
   assert.ok(peter.some(m=>m.date==='2026-12-08'&&m.remaining===4));
   assert.ok(peter.some(m=>m.date==='2026-12-17'&&m.remaining===8));

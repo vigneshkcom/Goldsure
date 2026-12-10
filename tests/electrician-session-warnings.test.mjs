@@ -49,9 +49,9 @@ test('ten jobs in AM is overbooked by six even when PM is empty',()=>{
  assert.match(sessions[0].title,/move 6 jobs/);assert.equal(sessions[1].textContent,'0/4');
  assert.doesNotMatch(sessions[1].className,/full|overbooked/);
 });
-test('John keeps his seven-job daily limit split four AM and three PM',()=>{
- const {sessions}=render('John',{AM:4,PM:2,unknown:0});
- assert.equal(sessions[0].textContent,'4/4');assert.match(sessions[0].title,/FULL/);
+test('John keeps his six-job daily limit split three AM and three PM',()=>{
+ const {sessions}=render('John',{AM:3,PM:2,unknown:0});
+ assert.equal(sessions[0].textContent,'3/3');assert.match(sessions[0].title,/FULL/);
  assert.equal(sessions[1].textContent,'2/3');assert.match(sessions[1].title,/1 spaces left/);
 });
 test('missing and stale counts warn staff to check rather than claiming empty sessions',()=>{
