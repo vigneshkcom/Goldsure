@@ -61,4 +61,17 @@ test('if job creation was delayed, recover the accepted job before posting',asyn
  const s=paymentFixture();s.missingJob=true;let recovered=0;
  const value=await syncSmokeBookingPayment({quoteToken:s.quote.quote_token,checkoutSessionId:'cs_fixture',env:s.env,fetchImpl:s.fetchImpl,syncJob:async()=>{recovered++;return {synced:true,jobId:37547};}});
  assert.equal(value.synced,true);assert.equal(recovered,1);assert.equal(s.credits,1);
+ assert.deepEqual(s.jobReferences,[{quote_token:s.quote.quote_token,job_id:37547}]);
+});
+
+test('job reference is queued even when ledger verification needs review',async()=>{
+ const s=paymentFixture(),base=s.fetchImpl;
+ s.fetchImpl=async(url,init)=>{
+   const response=await base(url,init);
+   if(String(url).endsWith('/ledger/transaction/701'))return Response.json({...s.transactions.get(701),transactionType:'D'});
+   return response;
+ };
+ assert.equal((await run(s)).status,'review');
+ assert.deepEqual(s.jobReferences,[{quote_token:s.quote.quote_token,job_id:37547}]);
+ assert.equal(s.credits,1);
 });

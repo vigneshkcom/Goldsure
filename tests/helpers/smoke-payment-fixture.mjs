@@ -7,6 +7,11 @@ export function paymentFixture(quoteToken='123e4567-e89b-12d3-a456-426614174000'
  state.fetchImpl=async(url,init={})=>{
    const u=new URL(url),body=init.body?JSON.parse(String(init.body).startsWith('{')?init.body:'{}'):{};
    if(u.pathname.endsWith('/quote_emails'))return json([quote]);
+   if(u.pathname.endsWith('/smoke_dataforce_job_references')){
+     state.jobReferences ||= [];
+     state.jobReferences.push(body);
+     return new Response(null,{status:201});
+   }
    if(u.pathname.endsWith('/smoke_booking_payments')){
      if(init.method==='POST'){state.row||={status:'pending',locked_until:null,...body};return new Response(null,{status:201});}
      if(!state.row)return json([]);

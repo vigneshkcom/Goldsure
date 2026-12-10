@@ -2,6 +2,7 @@ import {reconcileCalculatorBookings} from '../../lib/smoke-calculator-booking.js
 import { dispatchAcceptanceEmails } from '../../lib/smoke-acceptance-notifications.js';
 import { reconcileSmokeBookingPayments } from '../../lib/smoke-dataforce-payment.js';
 import { reconcileSmokePaymentFollowups } from '../../lib/smoke-payment-followups.js';
+import {reconcileSmokeJobReferences} from '../../lib/smoke-job-reference-recovery.js';
 
 // Version 2 dispatches five-minute notifications and verified late receipts.
 
@@ -24,7 +25,12 @@ export default async function handler(req, res) {
       console.error('[Calculator recovery]', error.message);
       return {failed: 1};
     });
+    const jobReferences = await reconcileSmokeJobReferences().catch(error => {
+      console.error('[Smoke job references]', error.message);
+      return {failed: 1};
+    });
     const result = await dispatchAcceptanceEmails();
+    result.job_references = jobReferences;
     result.payment_followups = paymentFollowups;
     result.dataforce_payments = dataforcePayments;
     result.calculator_bookings = calculatorBookings;

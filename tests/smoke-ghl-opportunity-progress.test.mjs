@@ -167,3 +167,30 @@ test('a legacy acceptance note gets the proper number without adding another not
   assert.equal((await g.accept()).noteReason,'reference-updated');
   assert.equal(g.notes.length,1);assert.match(g.notes[0].body,/Quote reference: GS-SA-W000282/);assert.doesNotMatch(g.notes[0].body,/calc-example/);
 });
+
+test('late Dataforce recovery updates the existing acceptance note and field, preserving paid stage',async()=>{
+  const g=fixture({paid:true,stage:'paid'}),base=g.args.fetchImpl;
+  g.state.quote.quote_number='GS-SA-W000282';
+  g.notes.push({id:'accepted-note',body:'Smoke alarm quote accepted\nCustomer: Example Customer\nQuote reference: GS-SA-W000282\nStaff detail: keep this'});
+  g.args.dataforceJobId=37785;
+  g.args.fetchImpl=async(url,init={})=>{
+    if(String(url).includes('/customFields?'))return json({customFields:[{id:'job-field',name:'Job ID'}]});
+    if(String(url).endsWith('/notes/accepted-note')&&init.method==='PUT'){
+      g.notes[0].body=JSON.parse(init.body).body;return json({});
+    }
+    return base(url,init);
+  };
+  const result=await g.accept();
+  assert.equal(result.synced,true);assert.equal(result.jobIdFieldUpdated,true);
+  assert.match(g.notes[0].body,/Dataforce job: 37785/);assert.match(g.notes[0].body,/Staff detail: keep this/);
+  assert.equal(g.state.stage,'paid');assert.equal(g.state.status,'open');assert.equal(g.notes.length,1);
+  assert.equal((await g.accept()).noteReason,'already-noted');
+});
+
+test('failed job field update is explicitly available to the reference recovery worker',async()=>{
+  const g=fixture({paid:true,stage:'paid'});
+  g.args.dataforceJobId=37785;
+  const result=await g.accept();
+  assert.equal(result.jobIdFieldUpdated,false);assert.equal(result.jobIdFieldReason,'job-id-field-not-found');
+  assert.equal(g.state.stage,'paid');
+});
