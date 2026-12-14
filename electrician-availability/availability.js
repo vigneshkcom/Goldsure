@@ -18,7 +18,9 @@ export function getAvailabilityStartDate(now = new Date()) {
 }
 
 // Keep unavailable workers visible for existing bookings, but never offer new slots.
-export const unavailableDays = {};
+export const unavailableDays = {
+  '2026-12-17': { Peter: 'Not available' }
+};
 export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
 
 export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 9, Nigel: 8, Peter: 8, John: 6, Bradley: 12, Matthew: 7 };
@@ -80,7 +82,7 @@ export const availability = {
   "12-14":["Gurdip","Alex","Mason","John"],
   "12-15":["Gurdip","Alex","Mason","John"],
   "12-16":["Gurdip","Mason","John","Bradley"],
-  "12-17":["Gurdip","Peter","John","Bradley","Nigel"],
+  "12-17":["Gurdip","John","Bradley","Nigel"],
   "12-18":["Gurdip","Alex","Nigel","John","Bradley"],
   "12-19":["Gurdip","Nigel"],
   "12-21":["Gurdip","Alex","Peter","John","Bradley","Matthew"],"12-22":["Gurdip","Mason","John","Bradley","Matthew","Nigel"],"12-23":["Gurdip","John","Bradley","Matthew"],"12-24":["Gurdip","Bradley"],

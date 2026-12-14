@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {availableDates,bookingLimit,dataforcePendingWorkers} from '../electrician-availability/availability.js';
+import {availableDates,bookingLimit,dataforcePendingWorkers,scheduleDates,unavailableFor} from '../electrician-availability/availability.js';
 import {syncSchedule} from '../lib/electrician-schedule-sync.js';
 import {buildAreaRoutePreview,lookupArea} from '../lib/electrician-route-suggestions.js';
 import handler from '../api/smoke-alarms/google-key.js';
@@ -8,8 +8,10 @@ import handler from '../api/smoke-alarms/google-key.js';
 test('Peter booking sync uses confirmed Dataforce ID 1015 and keeps the requested roster limits',async()=>{
   assert.ok(!dataforcePendingWorkers.includes('Peter'));
   assert.deepEqual(availableDates.filter(day=>day.electricians.includes('Peter')).map(day=>[day.date,bookingLimit(day.date,'Peter')]),[
-    ['2026-12-07',8],['2026-12-08',4],['2026-12-17',8],['2026-12-21',8]
+    ['2026-12-07',8],['2026-12-08',4],['2026-12-21',8]
   ]);
+  assert.equal(unavailableFor('2026-12-17','Peter'),'Not available');
+  assert.ok(scheduleDates.find(day=>day.date==='2026-12-17').electricians.includes('Peter'));
   const names=[...new Set(availableDates.flatMap(day=>day.electricians))];
   const payload={cursor:names.indexOf('Peter')},writes=[];
   const result=await syncSchedule({
@@ -63,5 +65,5 @@ test('Peter booking suggestions respect his roster dates and daily caps, includi
   const res=response();
   await handler({method:'POST',headers:{'x-forwarded-for':'peter-test'},body:{action:'team-booking-suggestions',address:'4169',startDate:'2026-12-07',days:20}},res);
   assert.equal(res.statusCode,200);
-  assert.deepEqual(res.body.candidates.filter(row=>row.electrician.id===1015).map(row=>row.date),['2026-12-07','2026-12-17']);
+  assert.deepEqual(res.body.candidates.filter(row=>row.electrician.id===1015).map(row=>row.date),['2026-12-07']);
 }));
