@@ -5,14 +5,14 @@ import {syncSchedule} from '../lib/electrician-schedule-sync.js';
 import {lookupArea,suggestRoutes,buildAreaRoutePreview} from '../lib/electrician-route-suggestions.js';
 import handler from '../api/smoke-alarms/google-key.js';
 
-test('Matthew is rostered only on the five requested December dates with six jobs per day',()=>{
+test('Matthew is rostered only on the five requested December dates with seven jobs per day',()=>{
   const days=availableDates.filter(day=>day.electricians.includes('Matthew'));
   assert.deepEqual(days.map(day=>day.date), ['21','22','23','28','29'].map(day=>'2026-12-'+day));
   assert.equal(fieldworkerIds.Matthew,1018);
   assert.ok(!dataforcePendingWorkers.includes('Matthew'));
   for(const {date} of days) {
-    assert.equal(bookingLimit(date,'Matthew'),6);
-    assert.deepEqual(bookingWindowLimits(date,'Matthew'),{AM:3,PM:3});
+    assert.equal(bookingLimit(date,'Matthew'),7);
+    assert.deepEqual(bookingWindowLimits(date,'Matthew'),{AM:4,PM:3});
   }
 });
 
@@ -25,7 +25,7 @@ test('Matthew can start routes around Cornubia, not distant suburbs, and preview
       const preview=buildAreaRoutePreview(row,lookupArea(area),new Map(),match.window);
       assert.equal(preview.workerId,1018);
       assert.equal(preview.homeAddress,'6 Barina Court, Cornubia QLD 4130, Australia');
-      assert.equal(match.windowRemaining,3);
+      assert.equal(match.windowRemaining,match.window === 'AM' ? 4 : 3);
     }
   }
   assert.deepEqual(suggestRoutes([row],lookupArea('Elanora 4221'),new Map(),{}).matches,[]);
