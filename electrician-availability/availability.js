@@ -80,7 +80,7 @@ export const availability = {
   "12-14":["Gurdip","Alex","Mason","John"],
   "12-15":["Gurdip","Alex","Mason","John"],
   "12-16":["Gurdip","Mason","John","Bradley"],
-  "12-17":["Gurdip","Peter","John","Bradley"],
+  "12-17":["Gurdip","Peter","John","Bradley","Nigel"],
   "12-18":["Gurdip","Alex","Nigel","John","Bradley"],
   "12-19":["Gurdip","Nigel"],
   "12-21":["Gurdip","Alex","Peter","John","Bradley","Matthew"],"12-22":["Gurdip","Mason","John","Bradley","Matthew"],"12-23":["Gurdip","John","Bradley","Matthew"],"12-24":["Gurdip","Bradley"],
