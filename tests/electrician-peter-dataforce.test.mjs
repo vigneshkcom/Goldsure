@@ -8,7 +8,7 @@ import handler from '../api/smoke-alarms/google-key.js';
 test('Peter booking sync uses confirmed Dataforce ID 1015 and keeps the requested roster limits',async()=>{
   assert.ok(!dataforcePendingWorkers.includes('Peter'));
   assert.deepEqual(availableDates.filter(day=>day.electricians.includes('Peter')).map(day=>[day.date,bookingLimit(day.date,'Peter')]),[
-    ['2026-12-07',8],['2026-12-08',4],['2026-12-21',8]
+    ['2026-12-07',8],['2026-12-08',4],['2026-12-21',7]
   ]);
   assert.equal(unavailableFor('2026-12-17','Peter'),'Not available');
   assert.ok(scheduleDates.find(day=>day.date==='2026-12-17').electricians.includes('Peter'));

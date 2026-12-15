@@ -89,7 +89,7 @@ test('fresh empty John and Peter days reach the availability API; stale days do 
   assert.equal(new Set(john.map(m=>m.date)).size,13);
   const peter=(await request('East Brisbane 4169')).candidates.filter(m=>m.name==='Peter');
   assert.ok(peter.some(m=>m.date==='2026-12-08'&&m.remaining===4));
-  assert.ok(peter.some(m=>m.date==='2026-12-21'&&m.remaining===8));
+  assert.ok(peter.some(m=>m.date==='2026-12-21'&&m.remaining===7));
   assert.ok(!peter.some(m=>m.date==='2026-12-17'));
   stale=true;assert.equal((await request('Manly West 4179')).candidates.length,0);
  }finally{global.fetch=oldFetch;process.env=oldEnv;}

@@ -50,14 +50,20 @@ const shifts = {
   '2026-12-16/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
   '2026-12-17/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
   '2026-12-18/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
+  '2026-12-19/Gurdip': { limit: 6 },
   '2026-12-21/Bradley': { limit: 10 },
+  '2026-12-21/Gurdip': { limit: 6 },
+  '2026-12-21/Peter': { limit: 7 },
   '2026-12-22/Bradley': { limit: 10 },
   '2026-12-23/Bradley': { limit: 11 },
   '2026-12-24/Bradley': { limit: 8 },
   '2026-12-08/Peter': { limit: 4 },
   '2026-12-12/Mason': { limit: 6 },
-  '2026-12-22/Mason': { startHour: 7 },
-  '2026-12-28/Matthew': { limit: 5 }
+  '2026-12-22/Gurdip': { limit: 6 },
+  '2026-12-22/Mason': { limit: 8, startHour: 7 },
+  '2026-12-28/Gurdip': { limit: 6 },
+  '2026-12-28/Matthew': { limit: 5 },
+  '2026-12-30/Gurdip': { limit: 5 }
 };
 export const shiftFor = (date, name) => shifts[date + '/' + name];
 export const bookingLimit = (date, name) => hasNoJanuaryShift(date, name) ? undefined :

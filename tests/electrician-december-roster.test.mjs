@@ -22,10 +22,17 @@ test('Bradley has three four-job afternoons and date-specific full-day limits', 
   assert.ok(!dataforcePendingWorkers.includes('Bradley'));
 });
 
-test('Gurdip is available on Christmas Eve with seven jobs split four AM and three PM', () => {
-  assert.ok(availableDates.find(day => day.date === '2026-12-24').electricians.includes('Gurdip'));
-  assert.equal(bookingLimit('2026-12-24', 'Gurdip'), 7);
-  assert.deepEqual(bookingWindowLimits('2026-12-24', 'Gurdip'), {AM:4, PM:3});
+test('Gurdip’s December shifts use the confirmed daily and AM/PM limits', () => {
+  const limits = {
+    '19': [3, 3], '21': [3, 3], '22': [3, 3],
+    '24': [4, 3], '28': [3, 3], '30': [3, 2]
+  };
+  for (const [day, [AM, PM]] of Object.entries(limits)) {
+    const date = '2026-12-' + day;
+    assert.ok(availableDates.find(shift => shift.date === date).electricians.includes('Gurdip'));
+    assert.equal(bookingLimit(date, 'Gurdip'), AM + PM);
+    assert.deepEqual(bookingWindowLimits(date, 'Gurdip'), {AM, PM});
+  }
 });
 
 test('Mason standard days stop at nine while his special Saturday stays at six', () => {
@@ -33,6 +40,8 @@ test('Mason standard days stop at nine while his special Saturday stays at six',
   assert.deepEqual(bookingWindowLimits('2026-12-16', 'Mason'), {AM:5, PM:4});
   assert.equal(bookingLimit('2026-12-12', 'Mason'), 6);
   assert.equal(shiftFor('2026-12-22', 'Mason').startHour, 7);
+  assert.equal(bookingLimit('2026-12-22', 'Mason'), 8);
+  assert.deepEqual(bookingWindowLimits('2026-12-22', 'Mason'), {AM:4, PM:4});
 });
 
 test('Bradley sync reads confirmed worker 1017 and retains other snapshots', async () => {
