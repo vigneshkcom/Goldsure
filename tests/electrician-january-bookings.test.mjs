@@ -22,6 +22,8 @@ test('January uses 2027 calendar dates and is bookings-only throughout', () => {
   assert.equal(bookingLimit('2026-12-28','Matthew'),5);
   assert.deepEqual(bookingWindowLimits('2026-12-28','Matthew'),{AM:3,PM:2});
   assert.ok(!availableDates.find(day=>day.date==='2026-12-29').electricians.includes('Matthew'));
+  assert.equal(unavailableFor('2026-12-29','Matthew'),'Not available');
+  assert.ok(scheduleDates.find(day=>day.date==='2026-12-29').electricians.includes('Matthew'), 'keep existing bookings visible without offering slots');
 });
 
 test('sync reads booked jobs through January 31 and records the covered date range',async()=>{

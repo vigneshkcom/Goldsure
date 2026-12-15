@@ -20,7 +20,8 @@ export function getAvailabilityStartDate(now = new Date()) {
 
 // Keep unavailable workers visible for existing bookings, but never offer new slots.
 export const unavailableDays = {
-  '2026-12-17': { Peter: 'Not available' }
+  '2026-12-17': { Peter: 'Not available' },
+  '2026-12-29': { Matthew: 'Not available' }
 };
 export const isBookingsOnlyDate = date => date >= "2027-01-01" && date <= "2027-01-31";
 export const unavailableFor = (date, name) => unavailableDays[date]?.[name] ||
