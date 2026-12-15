@@ -2,7 +2,7 @@ export const year = 2026;
 export const months = [
   { name: "November 2026", month: 11, firstDay: 28, days: 28 },
   { name: "December 2026", month: 12, days: 31 },
-  { name: "January 2027", year: 2027, month: 1, days: 31, bookingsOnly: true }
+  { name: "January 2027", year: 2027, month: 1, days: 31, showUnrosteredBookings: true }
 ];
 
 export const areaSearchStartDate = '2026-12-01';
@@ -20,12 +20,15 @@ export function getAvailabilityStartDate(now = new Date()) {
 
 // Keep unavailable workers visible for existing bookings, but never offer new slots.
 export const unavailableDays = {
-  '2026-12-17': { Peter: 'Not available' },
   '2026-12-29': { Matthew: 'Not available' }
 };
-export const isBookingsOnlyDate = date => date >= "2027-01-01" && date <= "2027-01-31";
-export const unavailableFor = (date, name) => unavailableDays[date]?.[name] ||
-  (isBookingsOnlyDate(date) ? "Availability TBC" : undefined);
+const hiddenUnavailableDays = {
+  '2026-12-17': { Peter: 'Not available' }
+};
+const hasNoJanuaryShift = (date, name) =>
+  date.startsWith('2027-01-') && !availability['1-' + Number(date.slice(-2))]?.includes(name);
+export const unavailableFor = (date, name) => unavailableDays[date]?.[name] ??
+  hiddenUnavailableDays[date]?.[name] ?? (hasNoJanuaryShift(date, name) ? 'No rostered shift' : undefined);
 
 export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 9, Nigel: 8, Peter: 8, John: 6, Bradley: 12, Matthew: 7 };
 export const fieldworkerIds = { Alex: 1009, Gurdip: 1011, Josh: 1013, Mason: 1012, Nigel: 1014, Peter: 1015, John: 1016, Bradley: 1017, Matthew: 1018 };
@@ -53,7 +56,7 @@ const shifts = {
   '2026-12-28/Matthew': { limit: 5 }
 };
 export const shiftFor = (date, name) => shifts[date + '/' + name];
-export const bookingLimit = (date, name) => isBookingsOnlyDate(date) ? undefined :
+export const bookingLimit = (date, name) => hasNoJanuaryShift(date, name) ? undefined :
   shiftFor(date, name)?.limit ?? bookingRule(date, name)?.limit ?? dailyLimits[name];
 
 // The extra job on an odd-capacity day belongs to the morning.
@@ -93,7 +96,19 @@ export const availability = {
   "12-19":["Gurdip","Nigel"],
   "12-21":["Gurdip","Alex","Peter","John","Bradley","Matthew"],"12-22":["Gurdip","Mason","John","Bradley","Matthew","Nigel"],"12-23":["Gurdip","John","Bradley","Matthew"],"12-24":["Gurdip","Bradley"],
   "12-25":"Closed","12-26":"Closed",
-  "12-28":["Gurdip","Matthew"],"12-29":["Gurdip"],"12-30":["Gurdip"],"12-31":"TBC"
+  "12-28":["Gurdip","Matthew"],"12-29":["Gurdip"],"12-30":["Gurdip"],
+  // January
+  "1-4":["Mason"],
+  "1-18":["Gurdip","John"],
+  "1-19":["Gurdip","John"],
+  "1-20":["Gurdip","John"],
+  "1-21":["Gurdip","John"],
+  "1-22":["Gurdip","John"],
+  "1-25":["John"],
+  "1-26":["John"],
+  "1-27":["John"],
+  "1-28":["John"],
+  "1-29":["John"]
 };
 
 export const dateKey = (month, day) =>
@@ -106,13 +121,12 @@ export const availableDates = Object.entries(availability)
   .sort((a, b) => a.date.localeCompare(b.date));
 
 
-// January's roster is not confirmed. Read existing bookings for linked workers
-// on every January date without advertising any capacity or available slots.
+// Read existing bookings for all linked workers, including outside rostered shifts.
 export const syncWorkerNames = [...new Set([
   ...availableDates.flatMap(day => day.electricians),
   ...Object.keys(fieldworkerIds)
 ])];
-const bookingsOnlyDates = months.filter(month => month.bookingsOnly).flatMap(month =>
+const fullMonthDates = months.filter(month => month.showUnrosteredBookings).flatMap(month =>
   Array.from({length: month.days}, (_, i) => ({
     date: dateKey(month.month, i + 1), electricians: syncWorkerNames
   })));
@@ -120,9 +134,13 @@ export const scheduleRangeEnd = '2027-02-01'; // Exclusive upper bound.
 
 // Include unavailable workers when reading booked jobs so they remain visible.
 export const scheduleDates = [
-  ...availableDates.map(day => ({
+  ...availableDates.filter(day => !day.date.startsWith('2027-01-')).map(day => ({
     ...day,
-    electricians: [...new Set([...day.electricians, ...Object.keys(unavailableDays[day.date] || {})])]
+    electricians: [...new Set([
+      ...day.electricians,
+      ...Object.keys(unavailableDays[day.date] || {}),
+      ...Object.keys(hiddenUnavailableDays[day.date] || {})
+    ])]
   })),
-  ...bookingsOnlyDates
+  ...fullMonthDates
 ];

@@ -33,9 +33,9 @@ test('a first-booking preview can draw one suggested stop from the base and back
  context.state.jobs=[];assert.equal(context.ready(),false);
 });
 const dates=['07','08','09','10','11','14','15','16','17','18','21','22','23'].map(day=>'2026-12-'+day);
-test('John has exactly thirteen weekdays, six jobs daily and Dataforce ID 1016',()=>{
+test('John has thirteen December weekdays, six jobs daily and Dataforce ID 1016',()=>{
  assert.equal(fieldworkerIds.John,1016);
- assert.deepEqual(availableDates.filter(day=>day.electricians.includes('John')).map(day=>day.date),dates);
+ assert.deepEqual(availableDates.filter(day=>day.date.startsWith('2026-12-')&&day.electricians.includes('John')).map(day=>day.date),dates);
  for(const date of dates){assert.equal(bookingLimit(date,'John'),6);assert.deepEqual(bookingWindowLimits(date,'John'),{AM:3,PM:3});}
 });
 
