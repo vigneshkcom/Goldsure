@@ -15,7 +15,7 @@ test('January has bookable shifts only for the confirmed workers and dates', () 
   const roster = availableDates.filter(day => day.date.startsWith('2027-01-'));
   const datesFor = name => roster.filter(day => day.electricians.includes(name)).map(day => day.date);
   assert.deepEqual(datesFor('Mason'), ['2027-01-04']);
-  assert.deepEqual(datesFor('Gurdip'), [18,19,20,21,22].map(day => dateKey(1,day)));
+  assert.deepEqual(datesFor('Gurdip'), [18,19,20,21,22,25,26,27,28,29].map(day => dateKey(1,day)));
   assert.deepEqual(datesFor('John'), [18,19,20,21,22,25,26,27,28,29].map(day => dateKey(1,day)));
   assert.equal(bookingLimit('2027-01-04','Mason'),9);
   assert.deepEqual(bookingWindowLimits('2027-01-18','Gurdip'),{AM:4,PM:3});

@@ -104,11 +104,11 @@ export const availability = {
   "1-20":["Gurdip","John"],
   "1-21":["Gurdip","John"],
   "1-22":["Gurdip","John"],
-  "1-25":["John"],
-  "1-26":["John"],
-  "1-27":["John"],
-  "1-28":["John"],
-  "1-29":["John"]
+  "1-25":["Gurdip","John"],
+  "1-26":["Gurdip","John"],
+  "1-27":["Gurdip","John"],
+  "1-28":["Gurdip","John"],
+  "1-29":["Gurdip","John"]
 };
 
 export const dateKey = (month, day) =>
