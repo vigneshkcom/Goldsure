@@ -53,6 +53,7 @@ const shifts = {
   '2026-12-19/Gurdip': { limit: 6 },
   '2026-12-21/Bradley': { limit: 10 },
   '2026-12-21/Gurdip': { limit: 6 },
+  '2026-12-21/Nigel': { limit: 7 },
   '2026-12-21/Peter': { limit: 7 },
   '2026-12-22/Bradley': { limit: 10 },
   '2026-12-23/Bradley': { limit: 11 },
@@ -104,7 +105,7 @@ export const availability = {
   "12-17":["Gurdip","John","Bradley","Nigel"],
   "12-18":["Gurdip","Alex","Nigel","John","Bradley"],
   "12-19":["Gurdip","Nigel"],
-  "12-21":["Gurdip","Alex","Peter","John","Bradley","Matthew"],"12-22":["Gurdip","Mason","John","Bradley","Matthew","Nigel"],"12-23":["Gurdip","John","Bradley","Matthew"],"12-24":["Gurdip","Bradley"],
+  "12-21":["Gurdip","Alex","Peter","John","Bradley","Matthew","Nigel"],"12-22":["Gurdip","Mason","John","Bradley","Matthew","Nigel"],"12-23":["Gurdip","John","Bradley","Matthew"],"12-24":["Gurdip","Bradley"],
   "12-25":"Closed","12-26":"Closed",
   "12-28":["Gurdip","Matthew"],"12-29":["Gurdip"],"12-30":["Gurdip"],
   // January
