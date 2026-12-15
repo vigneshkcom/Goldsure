@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Electrician availability - December 2026</title>
+<title>Electrician availability - December 2026 / January 2027</title>
 <style>
   :root{
     color-scheme:light;
@@ -101,6 +101,8 @@
   .day.today .n{display:inline-flex;align-items:center;gap:6px;color:var(--accent)}
   .day.today .n::after{content:"Today";padding:0 7px;border-radius:9px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:600;line-height:17px}
   .tbc{color:var(--faint);font-size:13px;font-style:italic}
+  .bookings-only .tbc{color:#8a5300;font-weight:600}
+  .bookings-only .session{background:var(--warn-bg);color:var(--warn-ink)}
   .day .chip.Closed{align-self:flex-start;padding:2px 9px;border-radius:9px;background:#eceef2;color:var(--muted);font-size:12px;font-weight:600}
 
   /* One row per electrician: name | day total | AM | PM */
@@ -389,6 +391,7 @@ function setCount(element, count, name, windowCounts, stale = false) {
 }
 
 const countElements = new Map();
+const bookingsOnlyElements = new Map();
 const todayKey = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Australia/Brisbane', year: 'numeric', month: '2-digit', day: '2-digit'
 }).format(new Date());
@@ -397,10 +400,10 @@ const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function renderCalendar() {
   const start = getAvailabilityStartDate();
   const shownMonths = [];
-  for (const { name, month, days, firstDay = 1 } of months) {
+  for (const { name, year: calendarYear = year, month, days, firstDay = 1, bookingsOnly = false } of months) {
     if (dateKey(month, days) < start) continue;
     shownMonths.push(name);
-    const panel = createElement('div', 'month');
+    const panel = createElement('div', 'month' + (bookingsOnly ? ' bookings-only' : ''));
     const grid = createElement('div', 'grid');
     panel.append(createElement('h2', '', name), grid);
     // Weekday headers carry the AM / PM column labels once, instead of repeating them in every day.
@@ -412,8 +415,8 @@ function renderCalendar() {
       grid.appendChild(heading);
     });
     const cells = [];
-    let sundayWork = false;
-    const leadingDays = (new Date(year, month - 1, firstDay).getDay() + 6) % 7;
+    let sundayWork = bookingsOnly;
+    const leadingDays = (new Date(calendarYear, month - 1, firstDay).getDay() + 6) % 7;
     for (let i = 0; i < leadingDays; i++) cells.push(createElement('div', 'day empty'));
     for (let day = firstDay; day <= days; day++) {
       if (dateKey(month, day) < start) {
@@ -423,12 +426,21 @@ function renderCalendar() {
       const configured = availability[month + '-' + day];
       const unavailable = Object.keys(unavailableDays[dateKey(month, day)] || {});
       const workers = unavailable.length ? [...new Set([...(Array.isArray(configured) ? configured : []), ...unavailable])] : configured;
-      const weekday = new Date(year, month - 1, day).getDay();
+      const weekday = new Date(calendarYear, month - 1, day).getDay();
       if (weekday === 0 && Array.isArray(workers)) sundayWork = true;
-      const cell = createElement('div', (workers ? 'day' : 'day off') + (dateKey(month, day) === todayKey ? ' today' : ''));
+      const cell = createElement('div', (workers || bookingsOnly ? 'day' : 'day off') + (dateKey(month, day) === todayKey ? ' today' : ''));
       const dayNumber = createElement('span', 'n');
       dayNumber.append(createElement('span', 'n-dow', weekdayNames[weekday] + ' '), String(day));
-      if (Array.isArray(workers)) {
+      if (bookingsOnly) {
+        const workerList = createElement('div', 'day-workers');
+        const head = createElement('div', 'day-head');
+        head.append(dayNumber, createElement('span', 'col-label', 'Day'),
+          createElement('span', 'col-label', 'AM'), createElement('span', 'col-label', 'PM'));
+        workerList.appendChild(head);
+        const status = createElement('span', 'tbc', 'Availability TBC · bookings syncing');
+        cell.append(workerList, status);
+        bookingsOnlyElements.set(dateKey(month, day), {workerList, head, status});
+      } else if (Array.isArray(workers)) {
         const workerList = createElement('div', 'day-workers');
         const head = createElement('div', 'day-head');
         head.append(dayNumber, createElement('span', 'col-label', 'Day'),
@@ -561,9 +573,35 @@ function addRouteArrow(row, match) {
   row.lastElementChild.appendChild(arrow);
 }
 function renderCounts(matches) {
+  const bookingsByDate = new Map();
   for (const { date, name, jobCount, windowCounts, stale } of matches) {
     const element = countElements.get(date + '/' + name);
     if (element) setCount(element, jobCount, name, windowCounts, stale);
+    if (bookingsOnlyElements.has(date)) {
+      if (!bookingsByDate.has(date)) bookingsByDate.set(date, []);
+      bookingsByDate.get(date).push({name, jobCount, windowCounts, stale});
+    }
+  }
+  for (const [date, {workerList, head, status}] of bookingsOnlyElements) {
+    const rows = bookingsByDate.get(date) || [];
+    const booked = rows.filter(row => row.jobCount > 0);
+    workerList.replaceChildren(head);
+    for (const {name, jobCount, windowCounts, stale} of booked) {
+      const chip = createElement('span', 'chip ' + name);
+      const count = createElement('span', 'chip-count', String(jobCount));
+      const sessions = createElement('span', 'session-counts');
+      for (const window of ['AM', 'PM']) {
+        const session = createElement('span', 'session', String(windowCounts?.[window] ?? '-'));
+        session.title = window + ' existing bookings; availability TBC';
+        sessions.appendChild(session);
+      }
+      chip.title = jobCount + ' existing bookings. Availability TBC; do not book.' + (stale ? ' Counts may be outdated.' : '');
+      chip.append(createElement('span', 'chip-name', name), count, sessions);
+      if (windowCounts?.unknown) chip.appendChild(createElement('span', 'session-warning', windowCounts.unknown + ' booking times unknown'));
+      workerList.appendChild(chip);
+    }
+    const incomplete = !rows.length || rows.some(row => row.stale || row.jobCount == null);
+    status.textContent = 'Availability TBC' + (incomplete ? ' · bookings syncing' : booked.length ? ' · existing bookings only' : ' · no bookings');
   }
 }
 
@@ -571,7 +609,7 @@ function scheduleStatus(data) {
   if (!data.updatedAt) return 'Waiting for the first successful Dataforce sync.';
   const updated = new Intl.DateTimeFormat('en-AU', {timeZone:'Australia/Brisbane',
     day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}).format(new Date(data.updatedAt));
-  return 'Jobs booked / daily limit. Last Dataforce sync ' + updated +
+  return 'December: jobs booked / daily limit. January: existing jobs only, availability TBC. Last Dataforce sync ' + updated +
     (data.stale ? '. Some schedules are over 10 minutes old or unavailable. Suggestions require a recent sync.' : '.') +
     (data.incomplete ? ' Some route details are still syncing.' : '');
 }

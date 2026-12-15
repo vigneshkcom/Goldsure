@@ -1,4 +1,4 @@
-import {availableDates,dataforcePendingWorkers,scheduleDates,getAvailabilityStartDate,dailyLimits,bookingLimit,bookingRule,bookingWindowLimits,unavailableFor} from '../electrician-availability/availability.js';
+import {syncWorkerNames,dataforcePendingWorkers,scheduleDates,getAvailabilityStartDate,dailyLimits,bookingLimit,bookingRule,bookingWindowLimits,unavailableFor} from '../electrician-availability/availability.js';
 import {lookupArea,suggestRoutes,appointmentWindow,routeIsBlocked,buildAreaRoutePreview,localitiesForArea,sameOrAdjoiningLocality} from '../lib/electrician-route-suggestions.js';
 import {readScheduleCache,savedSchedule} from '../lib/electrician-schedule-cache.js';
 import {syncSchedule} from '../lib/electrician-schedule-sync.js';
@@ -48,7 +48,7 @@ export default async function handler(req, res) {
     const snapshot = savedSchedule(await readScheduleCache(), scheduleDates);
     const schedule = snapshot.schedule.filter(row => row.date >= start);
     const metadata = {updatedAt:snapshot.updatedAt, stale:snapshot.stale, retryAt:snapshot.retryAt,
-      ...(refresh ? {refresh:{...refreshResult,workers:[...new Set(availableDates.flatMap(day=>day.electricians))]
+      ...(refresh ? {refresh:{...refreshResult,workers:syncWorkerNames
         .filter(name=>!dataforcePendingWorkers.includes(name))}} : {})};
     // Counts and suggestions must come from the same fresh Dataforce snapshot.
     const counts = schedule.map(({ date, name, appointments, stale }) => ({

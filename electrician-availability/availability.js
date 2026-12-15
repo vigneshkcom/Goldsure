@@ -1,7 +1,8 @@
 export const year = 2026;
 export const months = [
   { name: "November 2026", month: 11, firstDay: 28, days: 28 },
-  { name: "December 2026", month: 12, days: 31 }
+  { name: "December 2026", month: 12, days: 31 },
+  { name: "January 2027", year: 2027, month: 1, days: 31, bookingsOnly: true }
 ];
 
 export const areaSearchStartDate = '2026-12-01';
@@ -21,7 +22,9 @@ export function getAvailabilityStartDate(now = new Date()) {
 export const unavailableDays = {
   '2026-12-17': { Peter: 'Not available' }
 };
-export const unavailableFor = (date, name) => unavailableDays[date]?.[name];
+export const isBookingsOnlyDate = date => date >= "2027-01-01" && date <= "2027-01-31";
+export const unavailableFor = (date, name) => unavailableDays[date]?.[name] ||
+  (isBookingsOnlyDate(date) ? "Availability TBC" : undefined);
 
 export const dailyLimits = { Gurdip: 7, Alex: 13, Mason: 9, Nigel: 8, Peter: 8, John: 6, Bradley: 12, Matthew: 7 };
 export const fieldworkerIds = { Alex: 1009, Gurdip: 1011, Josh: 1013, Mason: 1012, Nigel: 1014, Peter: 1015, John: 1016, Bradley: 1017, Matthew: 1018 };
@@ -45,10 +48,12 @@ const shifts = {
   '2026-12-18/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
   '2026-12-08/Peter': { limit: 4 },
   '2026-12-12/Mason': { limit: 6 },
-  '2026-12-22/Mason': { startHour: 7 }
+  '2026-12-22/Mason': { startHour: 7 },
+  '2026-12-28/Matthew': { limit: 5 }
 };
 export const shiftFor = (date, name) => shifts[date + '/' + name];
-export const bookingLimit = (date, name) => shiftFor(date, name)?.limit ?? bookingRule(date, name)?.limit ?? dailyLimits[name];
+export const bookingLimit = (date, name) => isBookingsOnlyDate(date) ? undefined :
+  shiftFor(date, name)?.limit ?? bookingRule(date, name)?.limit ?? dailyLimits[name];
 
 // The extra job on an odd-capacity day belongs to the morning.
 export function bookingWindowLimits(date, name) {
@@ -87,11 +92,11 @@ export const availability = {
   "12-19":["Gurdip","Nigel"],
   "12-21":["Gurdip","Alex","Peter","John","Bradley","Matthew"],"12-22":["Gurdip","Mason","John","Bradley","Matthew","Nigel"],"12-23":["Gurdip","John","Bradley","Matthew"],"12-24":["Gurdip","Bradley"],
   "12-25":"Closed","12-26":"Closed",
-  "12-28":["Gurdip","Matthew"],"12-29":["Gurdip","Matthew"],"12-30":["Gurdip"],"12-31":"TBC"
+  "12-28":["Gurdip","Matthew"],"12-29":["Gurdip"],"12-30":["Gurdip"],"12-31":"TBC"
 };
 
 export const dateKey = (month, day) =>
-  [year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+  [months.find(entry => entry.month === Number(month))?.year ?? year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
 
 export const availableDates = Object.entries(availability)
   .filter(([, electricians]) => Array.isArray(electricians))
@@ -100,8 +105,23 @@ export const availableDates = Object.entries(availability)
   .sort((a, b) => a.date.localeCompare(b.date));
 
 
+// January's roster is not confirmed. Read existing bookings for linked workers
+// on every January date without advertising any capacity or available slots.
+export const syncWorkerNames = [...new Set([
+  ...availableDates.flatMap(day => day.electricians),
+  ...Object.keys(fieldworkerIds)
+])];
+const bookingsOnlyDates = months.filter(month => month.bookingsOnly).flatMap(month =>
+  Array.from({length: month.days}, (_, i) => ({
+    date: dateKey(month.month, i + 1), electricians: syncWorkerNames
+  })));
+export const scheduleRangeEnd = '2027-02-01'; // Exclusive upper bound.
+
 // Include unavailable workers when reading booked jobs so they remain visible.
-export const scheduleDates = availableDates.map(day => ({
-  ...day,
-  electricians: [...new Set([...day.electricians, ...Object.keys(unavailableDays[day.date] || {})])]
-}));
+export const scheduleDates = [
+  ...availableDates.map(day => ({
+    ...day,
+    electricians: [...new Set([...day.electricians, ...Object.keys(unavailableDays[day.date] || {})])]
+  })),
+  ...bookingsOnlyDates
+];

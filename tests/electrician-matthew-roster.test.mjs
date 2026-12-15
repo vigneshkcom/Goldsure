@@ -5,14 +5,15 @@ import {syncSchedule} from '../lib/electrician-schedule-sync.js';
 import {lookupArea,suggestRoutes,buildAreaRoutePreview} from '../lib/electrician-route-suggestions.js';
 import handler from '../api/smoke-alarms/google-key.js';
 
-test('Matthew is rostered only on the five requested December dates with seven jobs per day',()=>{
+test('Matthew is rostered December 21–23 (seven jobs) and 28 (five jobs), but not 29',()=>{
   const days=availableDates.filter(day=>day.electricians.includes('Matthew'));
-  assert.deepEqual(days.map(day=>day.date), ['21','22','23','28','29'].map(day=>'2026-12-'+day));
+  assert.deepEqual(days.map(day=>day.date), ['21','22','23','28'].map(day=>'2026-12-'+day));
   assert.equal(fieldworkerIds.Matthew,1018);
   assert.ok(!dataforcePendingWorkers.includes('Matthew'));
   for(const {date} of days) {
-    assert.equal(bookingLimit(date,'Matthew'),7);
-    assert.deepEqual(bookingWindowLimits(date,'Matthew'),{AM:4,PM:3});
+    const total = date === '2026-12-28' ? 5 : 7;
+    assert.equal(bookingLimit(date,'Matthew'),total);
+    assert.deepEqual(bookingWindowLimits(date,'Matthew'),{AM:Math.ceil(total/2),PM:Math.floor(total/2)});
   }
 });
 
