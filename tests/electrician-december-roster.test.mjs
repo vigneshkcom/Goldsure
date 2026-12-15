@@ -4,15 +4,19 @@ import {availableDates, bookingLimit, bookingWindowLimits, shiftFor, fieldworker
 import {syncSchedule} from '../lib/electrician-schedule-sync.js';
 import {insertionCandidates, checkInsertionTiming} from '../lib/electrician-route-fit.js';
 
-test('Bradley has exactly three four-job afternoons and four twelve-job full days', () => {
-  const days = availableDates.filter(day => day.electricians.includes('Bradley'));
-  assert.deepEqual(days.map(day => day.date), ['16','17','18','21','22','23','24'].map(day => '2026-12-' + day));
+test('Bradley has three four-job afternoons and date-specific full-day limits', () => {
+  const days = availableDates.filter(day => day.date.startsWith('2026-12-') && day.electricians.includes('Bradley'));
+  const limits = {
+    '16': [0, 4], '17': [0, 4], '18': [0, 4],
+    '21': [5, 5], '22': [5, 5], '23': [6, 5], '24': [4, 4]
+  };
+  assert.deepEqual(days.map(day => day.date), Object.keys(limits).map(day => '2026-12-' + day));
   for (const {date} of days) {
-    const afternoon = ['16','17','18'].includes(date.slice(-2));
-    assert.equal(bookingLimit(date, 'Bradley'), afternoon ? 4 : 12);
-    assert.deepEqual(bookingWindowLimits(date, 'Bradley'), afternoon ? {AM:0, PM:4} : {AM:6, PM:6});
-    if (afternoon) assert.deepEqual(shiftFor(date, 'Bradley'), {limit:4, startHour:14, endHour:18, label:'2 pm - 6 pm'});
-    else assert.equal(shiftFor(date, 'Bradley'), undefined);
+    const [AM, PM] = limits[date.slice(-2)];
+    assert.equal(bookingLimit(date, 'Bradley'), AM + PM);
+    assert.deepEqual(bookingWindowLimits(date, 'Bradley'), {AM, PM});
+    if (AM === 0) assert.deepEqual(shiftFor(date, 'Bradley'), {limit:4, startHour:14, endHour:18, label:'2 pm - 6 pm'});
+    else assert.deepEqual(shiftFor(date, 'Bradley'), {limit: AM + PM});
   }
   assert.equal(fieldworkerIds.Bradley, 1017);
   assert.ok(!dataforcePendingWorkers.includes('Bradley'));
