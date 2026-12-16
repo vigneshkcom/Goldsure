@@ -7,6 +7,7 @@ import { parseAcceptedPropertyAddress, pushStaffSmokeQuoteToDataforce, syncAccep
 import { createBookingFeeCheckout, isValidQuoteToken } from '../../lib/smoke-stripe.js';
 import {attachSmokeQuoteNumber,smokeQuoteNumber} from '../../lib/smoke-quote-number.js';
 import {servesOnlineBookingAddress} from '../../lib/smoke-service-area.js';
+import { requiredSmokeBookingNoticeMonth } from '../../lib/smoke-booking-notice.js';
 
 // Customer-facing quote support actions.
 // POST { action: 'record-view', token } atomically records a genuine online open.
@@ -24,6 +25,10 @@ export default async function handler(req, res) {
   }
   if (action === 'retry-dataforce') return retryAcceptedDataforce(req, res);
   if (action === 'staff-push-dataforce') return pushStaffQuote(req, res);
+  if (action === 'booking-policy') {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ required_booking_notice_month: requiredSmokeBookingNoticeMonth() });
+  }
   if (action === 'accept-customer') return acceptCustomer(req, res);
   if (action === 'create-checkout') return createCheckout(req, res);
   if (action === 'send-booking-reminder') return sendBookingFeeReminder(req, res);
@@ -99,12 +104,23 @@ async function acceptCustomer(req, res) {
     let prices;
     try { prices = adjustSmokeQuote(original, alarm_qty ?? original.alarm_qty); }
     catch (error) { return res.status(400).json({ error: error.message }); }
-    const acceptedAt = new Date().toISOString();
+    const acceptedAt = new Date();
+    const requiredBookingNoticeMonth = requiredSmokeBookingNoticeMonth(acceptedAt.getTime());
+    if (requiredBookingNoticeMonth && req.body.booking_notice_month !== requiredBookingNoticeMonth) {
+      return res.status(409).json({
+        error: 'Please review the updated installation schedule before accepting your quote.',
+        required_booking_notice_month: requiredBookingNoticeMonth,
+      });
+    }
     // Compare the fetched snapshot to prevent two tabs from changing accepted prices.
     const guard = `&quote_revision=eq.${original.quote_revision || 1}&accepted_at=is.null&alarm_qty=eq.${encodeURIComponent(original.alarm_qty)}&grand_total=eq.${encodeURIComponent(original.grand_total)}&status=eq.${encodeURIComponent(original.status)}`;
     const saved = await fetch(url + guard, {
       method: 'PATCH', headers: { ...headers, Prefer: 'return=representation' },
-      body: JSON.stringify({ ...prices, customer_address: address.formatted, accepted: true, status: 'accepted', accepted_at: acceptedAt }),
+      body: JSON.stringify({
+        ...prices, customer_address: address.formatted, accepted: true, status: 'accepted',
+        accepted_at: acceptedAt.toISOString(),
+        ...(requiredBookingNoticeMonth ? { booking_notice_month: requiredBookingNoticeMonth } : {}),
+      }),
     });
     if (!saved.ok) throw new Error(`Acceptance save failed (${saved.status})`);
     const [quote] = await saved.json();

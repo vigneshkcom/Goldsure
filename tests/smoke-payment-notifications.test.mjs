@@ -24,7 +24,7 @@ test('only a confirmed full booking fee earns the green received banner', () => 
   assert.doesNotMatch(bookingFeeNotice({}), />\$33 RECEIVED</);
 });
 
-async function acceptancePage(row, query = '') {
+async function acceptancePage(row, query = '', bookingNoticeMonth = null) {
   const html = await read('accept-quote.html');
   const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)[1].split('// Run on load')[0];
   const elements = new Map();
@@ -36,7 +36,8 @@ async function acceptancePage(row, query = '') {
     URLSearchParams, Date, console, setTimeout: fn => fn(),
     location: { search: `?token=${token}${query}` }, window: { location: { search: `?token=${token}${query}` } },
     document: { getElementById: element, createElement: () => ({}) },
-    fetch: async () => ({ ok: true, json: async () => [row] }),
+    fetch: async url => ({ ok: true, json: async () => url === '/api/smoke-alarms/quotes'
+      ? { required_booking_notice_month: bookingNoticeMonth } : [row] }),
   });
   vm.runInContext(script, context);
   await vm.runInContext('processAcceptance()', context);
@@ -191,3 +192,13 @@ for(const quoteToken of [token,'calc-'+token])test('Stripe records Dataforce and
 });
 
 
+
+test('the January notice appears before the normal buttons without a checkbox',async()=>{
+  const row = { customer_name: 'Example', sent_at: new Date().toISOString(), status: 'sent', alarm_qty: 5, grand_total: 523, service_type: 'Installation Quote' };
+  const {elements,html}=await acceptancePage(row,'','2027-01-01');
+  assert.equal(elements.get('januaryBookingWindow').hidden,false);
+  assert.match(html,/Smoke Alarm Installation Schedule[\s\S]*?available from early January 2027[\s\S]*?id="acceptButton"[\s\S]*?id="callButton"/);
+  assert.doesNotMatch(html,/<input[^>]*type="checkbox"/i);
+  const regular=await acceptancePage(row);
+  assert.equal(regular.elements.get('januaryBookingWindow').hidden,true);
+});

@@ -106,6 +106,11 @@ main {
   background: var(--gold-bg); border: 1px solid #e8d28a; border-radius: 10px;
   padding: 16px 20px; margin-bottom: 28px; text-align: left;
 }
+.booking-window { margin: 16px 0 12px; padding: 14px; border: 1px solid #e8d28a; border-radius: 8px; background: var(--gold-bg); text-align: left; }
+.booking-window p { margin: 6px 0 10px; font-size: 13px; line-height: 1.5; }
+.booking-window h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--text); font-size: 15px; }
+.booking-window h3 svg { flex: none; }
+.booking-window p:last-child { margin-bottom: 0; }
 .info-block-title { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; color: var(--gold); margin-bottom: 12px; }
 .info-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #ede0b0; }
 .info-row:last-child { border-bottom: none; padding-bottom: 0; }
@@ -202,6 +207,17 @@ footer a { color: var(--gold); text-decoration: none; }
         <input id="propertyPostcode" name="propertyPostcode" type="hidden">
         <input id="propertyState" name="propertyState" type="hidden" value="QLD">
         <p class="field-help" id="addressHelp">Start typing and select your Queensland address from Google.</p>
+        <section class="booking-window" id="januaryBookingWindow" aria-labelledby="januaryBookingTitle" hidden>
+          <h3 id="januaryBookingTitle">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>
+            </svg>
+            Smoke Alarm Installation Schedule
+          </h3>
+          <p>Our December installation schedule is fully booked. Appointments for new smoke alarm installations are available from early January 2027.</p>
+          <p>Once you accept your quote, our scheduling team will contact you to arrange an installation date for your property.</p>
+          <p>Your appointment date will be confirmed directly with you.</p>
+        </section>
         <p class="field-error" id="addressError" role="alert"></p>
         <button class="accept-button" id="acceptButton" type="submit" value="pay-online">Accept &amp; pay $33 booking fee online</button>
         <p class="field-help" style="text-align:center;margin:6px 0 0">Secure payment by card through Stripe. Then we call you to arrange your dates.</p>
@@ -281,6 +297,7 @@ footer a { color: var(--gold); text-decoration: none; }
       <div class="icon-wrap">ℹ️</div>
       <h2>Quote Accepted</h2>
       <p>Your quote is accepted. Your <strong>$33 booking fee is pending</strong>. Please pay securely online so we can secure your booking, or call our team for assistance.</p>
+      <p id="acceptedJanuaryBooking" hidden>Our scheduling team will contact you to arrange an installation date from early January 2027.</p>
       <button class="accept-button" type="button" id="resumePaymentButton" onclick="resumeBookingPayment()">Pay $33 Booking Fee</button>
       <p id="resumePaymentError" role="status" style="margin-top:12px"></p>
       <p style="margin-top:16px">Prefer to pay over the phone? <a href="tel:0721455155" style="color:var(--gold);font-weight:600;">Call (07) 2145 5155</a>.</p>
@@ -362,6 +379,7 @@ function buildQuoteInfo(row, acceptedAt) {
     ['Quote Total', fmtCurrency(row.grand_total)],   // FIX: format numeric as $xxx.xx
     ['Agent',       row.agent_name    || '—'],
     ['Accepted',    fmtDate(acceptedAt)],             // FIX: use the timestamp we set ourselves
+    ...(row.booking_notice_month === JANUARY_BOOKING_MONTH ? [['Installation Scheduling', 'From early January 2027']] : []),
   ];
   el.innerHTML =
     '<div class="info-block-title">Your Quote Summary</div>' +
@@ -488,6 +506,14 @@ async function loadGoogleAddressAutocomplete() {
 // ══════════════════════════════════════════════════════
 // Main: read token → update Supabase → send notification → show result
 // ══════════════════════════════════════════════════════
+const JANUARY_BOOKING_MONTH = '2027-01-01';
+let bookingNoticeMonth = null;
+
+function showBookingNotice(month) {
+  bookingNoticeMonth = month === JANUARY_BOOKING_MONTH ? month : null;
+  document.getElementById('januaryBookingWindow').hidden = !bookingNoticeMonth;
+}
+
 async function processAcceptance() {
   const params = new URLSearchParams(window.location.search);
   const token  = params.get('token');
@@ -564,6 +590,13 @@ async function processAcceptance() {
       return;
     }
 
+    const policyResponse = await fetch('/api/smoke-alarms/quotes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify({ action: 'booking-policy' }),
+    });
+    if (!policyResponse.ok) throw new Error('Booking availability could not be loaded');
+    showBookingNotice((await policyResponse.json()).required_booking_notice_month);
+
     const requestedQty=new URLSearchParams(location.search).get('alarm_qty');
     const originalQty=Number(row.alarm_qty)||0;
     const qty=requestedQty===null?originalQty:Number(requestedQty);
@@ -605,7 +638,6 @@ async function submitAcceptance(event) {
     return;
   }
   const propertyAddress = `${propertyStreet}, ${propertySuburb} QLD ${propertyPostcode}`;
-
   showAddressError('');
   const payOnline = event.submitter?.value !== 'request-call';
   const acceptButton = document.getElementById('acceptButton');
@@ -626,10 +658,18 @@ async function submitAcceptance(event) {
         property_street: propertyStreet, property_suburb:propertySuburb,
         property_state: propertyState, property_postcode:propertyPostcode,
         booking_option: payOnline ? 'pay-online' : 'request-call',
+        booking_notice_month: bookingNoticeMonth,
       }),
     });
     const result=await acceptResp.json();
-    if(!acceptResp.ok)throw new Error(result.error||'Could not accept quote');
+    if (!acceptResp.ok) {
+      if (result.required_booking_notice_month) {
+        showBookingNotice(result.required_booking_notice_month);
+        showAddressError(result.error);
+        return;
+      }
+      throw new Error(result.error || 'Could not accept quote');
+    }
     const updatedRow=result.quote;
     if(!updatedRow?.accepted_at)throw new Error('Acceptance was not saved');
     const acceptedAt=updatedRow.accepted_at;
@@ -658,6 +698,7 @@ async function submitAcceptance(event) {
   } catch (err) {
     console.error('[accept-quote] Error:', err);
     showAddressError('We could not confirm your quote. Please try again or call us on (07) 2145 5155.');
+  } finally {
     acceptButton.disabled = false;
     callButton.disabled = false;
     acceptButton.innerHTML = buttonLabels[0];
@@ -677,6 +718,7 @@ function showAcceptedPayment(row) {
     document.getElementById('errorMsg').textContent = 'Online booking fee payment is unavailable for this quote. Please call us on (07) 2145 5155.';
     return;
   }
+  document.getElementById('acceptedJanuaryBooking').hidden = row.booking_notice_month !== JANUARY_BOOKING_MONTH;
   showState('stateAlready');
 }
 async function resumeBookingPayment(button = document.getElementById('resumePaymentButton')) {
