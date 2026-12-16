@@ -8,7 +8,7 @@ test('Bradley has three four-job afternoons and date-specific full-day limits', 
   const days = availableDates.filter(day => day.date.startsWith('2026-12-') && day.electricians.includes('Bradley'));
   const limits = {
     '16': [0, 4], '17': [0, 4], '18': [0, 4],
-    '21': [5, 5], '22': [5, 5], '23': [6, 5], '24': [4, 4]
+    '21': [5, 5], '22': [5, 4], '23': [6, 5], '24': [4, 3]
   };
   assert.deepEqual(days.map(day => day.date), Object.keys(limits).map(day => '2026-12-' + day));
   for (const {date} of days) {
