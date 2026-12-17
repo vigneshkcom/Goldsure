@@ -58,6 +58,10 @@ const TEAM_SUGGESTION_MAX_JOBS = 10;
 const teamSuggestionCache = new Map();
 const teamSuggestionRateLimits = new Map();
 const PURCHASE_ORDER_CACHE_TTL_MS = 10 * 60 * 1000;
+const DATAFORCE_PURCHASE_ORDER_SERVER_RETRIES = 2;
+const DATAFORCE_SERVER_RETRY_BASE_MS = 1000;
+const DATAFORCE_SERVER_RETRY_MAX_DELAY_MS = 5000;
+const DATAFORCE_RETRYABLE_SERVER_STATUSES = new Set([500, 502, 503, 504]);
 const purchaseOrderDayCache = new Map();
 const dataforceCoordinator = globalThis.__goldsureDataforceCoordinator || (globalThis.__goldsureDataforceCoordinator = {
   tail: Promise.resolve(),
@@ -82,7 +86,7 @@ function dataforceTiming() {
   };
 }
 
-function retryAfterMilliseconds(response, attempt = 0) {
+function retryAfterMilliseconds(response, attempt, retryBaseMs = dataforceTiming().retryBaseMs) {
   const header = String(response?.headers?.get?.('retry-after') || '').trim();
   let delay = 0;
   if (/^\d+(\.\d+)?$/.test(header)) delay = Math.ceil(Number(header) * 1000);
@@ -90,29 +94,45 @@ function retryAfterMilliseconds(response, attempt = 0) {
     const date = Date.parse(header);
     if (Number.isFinite(date)) delay = Math.max(0, date - Date.now());
   }
-  const { retryBaseMs } = dataforceTiming();
   return Math.min(120000, Math.max(delay, retryBaseMs * (2 ** attempt)));
 }
 
-async function coordinatedDataforceFetch(url, init, operation = 'request') {
+async function coordinatedDataforceFetch(url, init, { serverRetries = 0 } = {}) {
   const { maxAttempts, minIntervalMs } = dataforceTiming();
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+  let rateLimitRetries = 0;
+  let serverAttempts = 0;
+
+  while (true) {
     let release;
+    let response;
     const previous = dataforceCoordinator.tail;
     dataforceCoordinator.tail = new Promise(resolve => { release = resolve; });
     await previous.catch(() => {});
     try {
       const waitMs = Math.max(0, dataforceCoordinator.nextRequestAt - Date.now(), dataforceCoordinator.cooldownUntil - Date.now());
       if (waitMs) await sleep(waitMs);
-      const response = await fetch(url, init);
+      response = await fetch(url, init);
       dataforceCoordinator.nextRequestAt = Date.now() + minIntervalMs;
-      if (response.status !== 429 || attempt === maxAttempts - 1) return response;
-      dataforceCoordinator.cooldownUntil = Math.max(dataforceCoordinator.cooldownUntil, Date.now() + retryAfterMilliseconds(response, attempt));
+      if (response.status === 429 && rateLimitRetries < maxAttempts - 1) {
+        const delay = retryAfterMilliseconds(response, rateLimitRetries);
+        rateLimitRetries += 1;
+        dataforceCoordinator.cooldownUntil = Math.max(dataforceCoordinator.cooldownUntil, Date.now() + delay);
+        await response.body?.cancel().catch(() => {});
+        continue;
+      }
     } finally {
       release();
     }
+
+    if (serverAttempts >= serverRetries || !DATAFORCE_RETRYABLE_SERVER_STATUSES.has(response.status)) return response;
+    const delay = retryAfterMilliseconds(response, serverAttempts, DATAFORCE_SERVER_RETRY_BASE_MS);
+    if (delay > DATAFORCE_SERVER_RETRY_MAX_DELAY_MS) return response;
+
+    serverAttempts += 1;
+    await response.body?.cancel().catch(() => {});
+    // A failed read backs off without blocking other Dataforce requests.
+    await sleep(delay);
   }
-  throw new Error(`Dataforce ${operation} retry loop ended unexpectedly.`);
 }
 
 function send(res, status, payload) {
@@ -170,7 +190,7 @@ async function requestDataforceToken() {
       Accept: 'application/json'
     },
     body
-  }, 'authentication');
+  });
   if (!response.ok) throw dataforceResponseError(response, 'authentication');
   const payload = await response.json();
   if (!payload.access_token) throw new Error('Dataforce did not return an access token.');
@@ -188,7 +208,7 @@ function dataforceResponseError(response, operation = 'request') {
   return error;
 }
 
-async function dataforceFetch(token, path, init = {}) {
+async function dataforceFetch(token, path, init = {}, options = {}) {
   const response = await coordinatedDataforceFetch(`${DATAFORCE_BASE_URL}${path}`, {
     ...init,
     headers: {
@@ -197,17 +217,17 @@ async function dataforceFetch(token, path, init = {}) {
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
       ...(init.headers || {})
     }
-  });
-  if (!response.ok) throw dataforceResponseError(response);
+  }, options);
+  if (!response.ok) throw dataforceResponseError(response, options.operation);
   return response.json();
 }
 
-async function dataforceOptionalFetch(token, path) {
+async function dataforceOptionalFetch(token, path, options = {}) {
   const response = await coordinatedDataforceFetch(`${DATAFORCE_BASE_URL}${path}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-  });
+  }, options);
   if (response.status === 404) return null;
-  if (!response.ok) throw dataforceResponseError(response);
+  if (!response.ok) throw dataforceResponseError(response, options.operation);
   return response.json();
 }
 
@@ -719,6 +739,10 @@ function listFromPayload(payload, keys = []) {
   return [];
 }
 
+function purchaseOrderRead(operation) {
+  return { operation, serverRetries: DATAFORCE_PURCHASE_ORDER_SERVER_RETRIES };
+}
+
 async function dataforceCompletedAppointments(token, startDate, endDate) {
   const { instance } = dataforceConfig();
   const appointments = [];
@@ -737,7 +761,7 @@ async function dataforceCompletedAppointments(token, startDate, endDate) {
         limit: 100,
         after,
       }),
-    });
+    }, purchaseOrderRead('appointment search'));
     const page = result.records || [];
     appointments.push(...page);
     after += page.length;
@@ -757,6 +781,7 @@ async function dataforcePurchaseOrderDocument(token, instance, appointment) {
     const invoice = await dataforceOptionalFetch(
       token,
       `/${encodeURIComponent(instance)}/appointments/${encodeURIComponent(appointment.appointmentId)}/invoice`,
+      purchaseOrderRead('appointment invoice lookup'),
     );
     if (Array.isArray(invoice?.productLines) && invoice.productLines.length) {
       return { document: invoice, source: 'appointment invoice' };
@@ -766,6 +791,7 @@ async function dataforcePurchaseOrderDocument(token, instance, appointment) {
   const quote = await dataforceOptionalFetch(
     token,
     `/${encodeURIComponent(instance)}/jobs/${encodeURIComponent(appointment.jobId)}/quote`,
+    purchaseOrderRead('job quote lookup'),
   );
   return quote ? { document: quote, source: 'job quote' } : null;
 }
@@ -775,7 +801,7 @@ async function dataforcePurchaseOrderPreview(startDate, endDate) {
   const { instance } = dataforceConfig();
   const [appointments, fieldworkerPayload] = await Promise.all([
     dataforceCompletedAppointments(token, startDate, endDate),
-    dataforceOptionalFetch(token, `/${encodeURIComponent(instance)}/fieldworkers`),
+    dataforceOptionalFetch(token, `/${encodeURIComponent(instance)}/fieldworkers`, purchaseOrderRead('electrician lookup')),
   ]);
   const dataforceWorkers = listFromPayload(fieldworkerPayload, ['fieldworkers', 'workers'])
     .map(normaliseFieldworker)
@@ -797,7 +823,7 @@ async function dataforcePurchaseOrderPreview(startDate, endDate) {
     const [documentResult, tagPayload, customer] = await Promise.all([
       dataforcePurchaseOrderDocument(token, instance, appointment),
       appointment.appointmentId
-        ? dataforceOptionalFetch(token, `/${encodeURIComponent(instance)}/appointments/${encodeURIComponent(appointment.appointmentId)}/tags`)
+        ? dataforceOptionalFetch(token, `/${encodeURIComponent(instance)}/appointments/${encodeURIComponent(appointment.appointmentId)}/tags`, purchaseOrderRead('appointment tag lookup'))
         : null,
       appointment.customerId
         ? dataforceOptionalFetch(token, `/${encodeURIComponent(instance)}/customers/id/${encodeURIComponent(appointment.customerId)}`).catch(() => null)
