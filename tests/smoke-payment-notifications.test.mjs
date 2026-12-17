@@ -202,3 +202,18 @@ test('the January notice appears before the normal buttons without a checkbox',a
   const regular=await acceptancePage(row);
   assert.equal(regular.elements.get('januaryBookingWindow').hidden,true);
 });
+
+test('a paused booking notice is hidden on earlier acceptances and payment returns', async () => {
+  const row = {
+    accepted_at: new Date().toISOString(),
+    status: 'accepted',
+    booking_notice_month: '2027-01-01',
+  };
+  const pending = await acceptancePage(row);
+  assert.equal(pending.elements.get('stateAlready').style.display, 'block');
+  assert.equal(pending.elements.get('acceptedJanuaryBooking').hidden, true);
+  const paid = await acceptancePage({ ...row, booking_fee_paid_at: row.accepted_at, booking_fee_amount: 33 }, '&paid=1');
+  assert.equal(paid.elements.get('stateSuccess').style.display, 'block');
+  assert.equal(paid.elements.get('feeStepTitle').textContent, 'Booking fee paid - $33.00');
+  assert.doesNotMatch(paid.elements.get('quoteInfoBlock').innerHTML, /January/);
+});

@@ -22,7 +22,19 @@ async function runCase(row,body,{conflict=false}={}){
  globalThis.fetch=async(url,options={})=>{calls.push({url:String(url),options});if(String(url).includes('/rest/v1/quote_emails')){if(options.method==='PATCH'){const patch=JSON.parse(options.body);current={...current,...patch};return json(conflict?[]:[current])}return json([current])}if(String(url).includes('/rest/v1/smoke_acceptance_notifications'))return new Response(null,{status:204});throw new Error('Unexpected request '+url)};
  const response=res();try{await handler({method:'POST',body:{action:'accept-customer',token:'test-token',customer_address:quote.customer_address,...body}},response);return {response,calls,current}}finally{globalThis.fetch=oldFetch;for(const k of Object.keys(process.env))if(!(k in savedEnv))delete process.env[k];Object.assign(process.env,savedEnv)}
 }
+function setJanuaryNotice(t, enabled) {
+ const key = 'SMOKE_JANUARY_BOOKING_NOTICE_ENABLED';
+ const previous = process.env[key];
+ if (enabled) process.env[key] = 'true';
+ else delete process.env[key];
+ t.after(() => {
+  if (previous === undefined) delete process.env[key];
+  else process.env[key] = previous;
+ });
+}
+
 test('server atomically saves the notice month and prices, and queues a January notification',async t=>{
+ setJanuaryNotice(t, true);
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-16T01:00:00Z')});
  const {response,calls}=await runCase(quote,{alarm_qty:9,grand_total:1,booking_notice_month:JANUARY_BOOKING_MONTH});assert.equal(response.statusCode,200);assert.equal(response.body.quote.grand_total,895);assert.ok(response.body.quote.accepted_at);
  const patch=calls.find(c=>c.options.method==='PATCH');assert.match(patch.url,/accepted_at=is.null/);assert.equal(JSON.parse(patch.options.body).alarm_total,882);
@@ -47,6 +59,7 @@ test('concurrent save returns conflict and does not send notification',async t=>
 });
 
 test('a page opened before the notice was published must show it before accepting',async t=>{
+ setJanuaryNotice(t, true);
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-16T01:00:00Z')});
  const {response,calls}=await runCase(quote,{alarm_qty:9});
  assert.equal(response.statusCode,409);
@@ -55,6 +68,7 @@ test('a page opened before the notice was published must show it before acceptin
 });
 
 test('the temporary notice expires at midnight Brisbane time on 1 January',async t=>{
+ setJanuaryNotice(t, true);
  const end=Date.parse('2027-01-01T00:00:00+10:00');
  assert.equal(requiredSmokeBookingNoticeMonth(end-1),JANUARY_BOOKING_MONTH);
  assert.equal(requiredSmokeBookingNoticeMonth(end),null);
@@ -62,4 +76,21 @@ test('the temporary notice expires at midnight Brisbane time on 1 January',async
  const {response,calls}=await runCase(quote,{alarm_qty:9});
  assert.equal(response.statusCode,200);
  assert.equal(JSON.parse(calls.find(c=>c.options.method==='PATCH').options.body).booking_notice_month,undefined);
+});
+
+test('paused scheduling accepts quotes and omits January from internal email for earlier acceptances', async t => {
+ setJanuaryNotice(t, false);
+ t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-17T01:00:00Z') });
+ const policy = { ...res(), setHeader() {} };
+ await handler({ method: 'POST', body: { action: 'booking-policy' } }, policy);
+ assert.equal(policy.statusCode, 200);
+ assert.equal(policy.body.required_booking_notice_month, null);
+
+ const { response, calls } = await runCase(quote, { alarm_qty: 9 });
+ assert.equal(response.statusCode, 200);
+ assert.equal(JSON.parse(calls.find(c => c.options.method === 'PATCH').options.body).booking_notice_month, undefined);
+ const { payload } = JSON.parse(calls.find(c => c.url.includes('/rest/v1/smoke_acceptance_notifications')).options.body);
+ const email = renderAcceptanceEmail(payload, { ...response.body.quote, booking_notice_month: JANUARY_BOOKING_MONTH });
+ assert.match(email.subject, /\$33 NOT RECEIVED/);
+ assert.doesNotMatch(email.subject + email.html, /January/i);
 });

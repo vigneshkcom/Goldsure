@@ -379,7 +379,7 @@ function buildQuoteInfo(row, acceptedAt) {
     ['Quote Total', fmtCurrency(row.grand_total)],   // FIX: format numeric as $xxx.xx
     ['Agent',       row.agent_name    || '—'],
     ['Accepted',    fmtDate(acceptedAt)],             // FIX: use the timestamp we set ourselves
-    ...(row.booking_notice_month === JANUARY_BOOKING_MONTH ? [['Installation Scheduling', 'From early January 2027']] : []),
+    ...(showAcceptedBookingNotice(row) ? [['Installation Scheduling', 'From early January 2027']] : []),
   ];
   el.innerHTML =
     '<div class="info-block-title">Your Quote Summary</div>' +
@@ -514,6 +514,19 @@ function showBookingNotice(month) {
   document.getElementById('januaryBookingWindow').hidden = !bookingNoticeMonth;
 }
 
+function showAcceptedBookingNotice(row) {
+  return bookingNoticeMonth === JANUARY_BOOKING_MONTH && row.booking_notice_month === JANUARY_BOOKING_MONTH;
+}
+
+async function loadBookingNoticeMonth() {
+  const response = await fetch('/api/smoke-alarms/quotes', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+    body: JSON.stringify({ action: 'booking-policy' }),
+  });
+  if (!response.ok) throw new Error('Booking availability could not be loaded');
+  return (await response.json()).required_booking_notice_month;
+}
+
 async function processAcceptance() {
   const params = new URLSearchParams(window.location.search);
   const token  = params.get('token');
@@ -563,6 +576,9 @@ async function processAcceptance() {
     // Only the customer-facing acceptance flow stamps accepted_at. An internal
     // tracker status of "accepted" must not tell the customer they accepted it.
     if (row.accepted_at) {
+      if (row.booking_notice_month === JANUARY_BOOKING_MONTH) {
+        showBookingNotice(await loadBookingNoticeMonth().catch(() => null));
+      }
       // A return URL is not proof of payment. Allow time for the signed webhook
       // to record the payment, then show only the status stored on the quote.
       if (params.get('paid') === '1' && !bookingFeeReceived(row)) {
@@ -590,12 +606,7 @@ async function processAcceptance() {
       return;
     }
 
-    const policyResponse = await fetch('/api/smoke-alarms/quotes', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-      body: JSON.stringify({ action: 'booking-policy' }),
-    });
-    if (!policyResponse.ok) throw new Error('Booking availability could not be loaded');
-    showBookingNotice((await policyResponse.json()).required_booking_notice_month);
+    showBookingNotice(await loadBookingNoticeMonth());
 
     const requestedQty=new URLSearchParams(location.search).get('alarm_qty');
     const originalQty=Number(row.alarm_qty)||0;
@@ -718,7 +729,7 @@ function showAcceptedPayment(row) {
     document.getElementById('errorMsg').textContent = 'Online booking fee payment is unavailable for this quote. Please call us on (07) 2145 5155.';
     return;
   }
-  document.getElementById('acceptedJanuaryBooking').hidden = row.booking_notice_month !== JANUARY_BOOKING_MONTH;
+  document.getElementById('acceptedJanuaryBooking').hidden = !showAcceptedBookingNotice(row);
   showState('stateAlready');
 }
 async function resumeBookingPayment(button = document.getElementById('resumePaymentButton')) {
