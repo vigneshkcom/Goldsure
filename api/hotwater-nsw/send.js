@@ -247,12 +247,12 @@ function buildEmailHtml(q, calc, quoteUrl, acceptUrl, emailBody) {
     <tr><td style="padding:14px 32px 0;font-family:${FONT};">
       <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#fdf8ec" style="background:#fdf8ec;border:1px solid #eaddb4;border-radius:8px;"><tr>
         <td style="padding:13px 16px;">
-          <div style="font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#b08d2e;margin-bottom:5px;">${hasUpfrontPayment ? 'Deposit to Proceed' : 'No upfront payment'}</div>
+          <div style="font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#b08d2e;margin-bottom:5px;">${hasUpfrontPayment ? 'Deposit to Proceed' : calc.finance_requested ? 'No upfront payment' : 'Payment arrangements'}</div>
           <div style="font-size:12.5px;color:#3d4658;line-height:1.6;">${hasUpfrontPayment
             ? `A <strong style="color:#141c2e;">${money(calc.deposit_amount)} deposit</strong> is required up front to book your installation. It forms part of your total installed price above; it is not an additional charge.`
             : calc.finance_requested
             ? 'No upfront payment is required. The full installed price shown above can be included in the Home Energy Saver loan by Brighte, subject to approval.'
-            : 'No deposit is required up front. Our team will confirm the payment arrangements with you before installation.'}</div>
+            : 'Our team will contact you to confirm payment arrangements before installation.'}</div>
         </td>
       </tr></table>
     </td></tr>
