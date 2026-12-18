@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {availableDates,bookingLimit,bookingWindowLimits} from '../electrician-availability/availability.js';
 import {syncSchedule} from '../lib/electrician-schedule-sync.js';
-test('Nigel’s December roster includes seven jobs on the 21st',()=>{
+test('Nigel’s December roster includes seven jobs on the 21st and 24th',()=>{
  const dates=availableDates.filter(day=>day.electricians.includes('Nigel')).map(day=>day.date);
- assert.deepEqual(dates,['2026-12-04','2026-12-11','2026-12-12','2026-12-17','2026-12-18','2026-12-19','2026-12-21','2026-12-22']);
+ assert.deepEqual(dates,['2026-12-04','2026-12-11','2026-12-12','2026-12-17','2026-12-18','2026-12-19','2026-12-21','2026-12-22','2026-12-24']);
  for (const date of dates) {
-  const pm = date === '2026-12-21' ? 3 : 4;
+  const pm = ['2026-12-21','2026-12-24'].includes(date) ? 3 : 4;
   assert.equal(bookingLimit(date,'Nigel'),4 + pm);
   assert.deepEqual(bookingWindowLimits(date,'Nigel'),{AM:4,PM:pm});
  }
