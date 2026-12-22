@@ -46,6 +46,7 @@ export const bookingPriorities = {
 
 export const bookingRule = (date, name) => bookingPriorities[date + '/' + name];
 const shifts = {
+  '2027-01-04/John': { limit: 7 },
   '2026-12-16/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
   '2026-12-17/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
   '2026-12-18/Bradley': { limit: 4, startHour: 14, endHour: 18, label: '2 pm - 6 pm' },
@@ -107,7 +108,7 @@ export const availability = {
   "12-25":"Closed","12-26":"Closed",
   "12-28":["Gurdip","Matthew"],"12-29":["Gurdip"],"12-30":["Gurdip"],
   // January
-  "1-4":["Mason"],
+  "1-4":["Mason","John"],
   "1-18":["Gurdip","John","Nigel"],
   "1-19":["Gurdip","John","Nigel"],
   "1-20":["Gurdip","John"],
