@@ -93,6 +93,9 @@
   .dow-col{text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--faint)}
   .day{min-width:0;min-height:64px;padding:7px 10px 8px;display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px}
   .day.off{background:transparent;border-style:dashed;border-color:#dde1e8}
+  .day.blocked-day{background:#fff1f2;border-color:#f4b7bd}
+  .day.blocked-day .n{color:#991b1b}
+  .blocked-notice{font-size:12px;line-height:1.4;font-weight:700;color:#b42318;white-space:normal}
   .day.empty{visibility:hidden}
   .n{font-size:13px;font-weight:700;color:#3a4354;line-height:18px}
   .n-dow{display:none}
@@ -390,6 +393,8 @@ function setCount(element, count, name, windowCounts, stale = false) {
 
 const countElements = new Map();
 const unrosteredBookingDays = new Map();
+// No installations are permitted on these dates; keep the move-jobs notice visible even if bookings exist.
+const blockedDates = new Set([6, 7, 8, 11, 12, 13, 14, 15, 16, 17].map(day => dateKey(1, day)));
 const todayKey = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Australia/Brisbane', year: 'numeric', month: '2-digit', day: '2-digit'
 }).format(new Date());
@@ -429,6 +434,13 @@ function renderCalendar() {
       const cell = createElement('div', (workers ? 'day' : 'day off') + (dateKey(month, day) === todayKey ? ' today' : ''));
       const dayNumber = createElement('span', 'n');
       dayNumber.append(createElement('span', 'n-dow', weekdayNames[weekday] + ' '), String(day));
+      if (blockedDates.has(dateKey(month, day))) {
+        cell.classList.remove('off');
+        cell.classList.add('blocked-day');
+        cell.append(dayNumber, createElement('span', 'blocked-notice', 'No installations. Move jobs from here.'));
+        cells.push(cell);
+        continue;
+      }
       if (showUnrosteredBookings || Array.isArray(workers)) {
         const workerList = createElement('div', 'day-workers');
         const head = createElement('div', 'day-head');
@@ -518,6 +530,9 @@ async function lookup(area = '', refresh = false) {
     data.incomplete = data.incomplete || checked.incomplete;
     data.routeVerificationIncomplete = checked.incomplete;
   }
+  // Do not suggest slots or display booked routes on blocked dates.
+  data.matches = data.matches.filter(match => !blockedDates.has(match.date));
+  if (Array.isArray(data.bookedRoutes)) data.bookedRoutes = data.bookedRoutes.filter(route => !blockedDates.has(route.date));
   return data;
 }
 
