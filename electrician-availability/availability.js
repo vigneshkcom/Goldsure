@@ -19,11 +19,10 @@ export function getAvailabilityStartDate(now = new Date()) {
 }
 
 // Keep unavailable workers visible for existing bookings, but never offer new slots.
-export const unavailableDays = {
-  '2026-12-29': { Matthew: 'Not available' }
-};
+export const unavailableDays = {};
 const hiddenUnavailableDays = {
-  '2026-12-17': { Peter: 'Not available' }
+  '2026-12-17': { Peter: 'Not available' },
+  '2026-12-29': { Matthew: 'Not available' }
 };
 const hasNoJanuaryShift = (date, name) =>
   date.startsWith('2027-01-') && !availability['1-' + Number(date.slice(-2))]?.includes(name);
