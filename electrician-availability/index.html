@@ -93,9 +93,12 @@
   .dow-col{text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--faint)}
   .day{min-width:0;min-height:64px;padding:7px 10px 8px;display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px}
   .day.off{background:transparent;border-style:dashed;border-color:#dde1e8}
-  .day.blocked-day{background:#fff1f2;border-color:#f4b7bd}
-  .day.blocked-day .n{color:#991b1b}
-  .blocked-notice{font-size:12px;line-height:1.4;font-weight:700;color:#b42318;white-space:normal}
+  .day.closed-day{background:#f9fafb;border-color:#dde1e8}
+  .closed-label{grid-column:1/-1;justify-self:start;margin:2px 0 4px;padding:2px 9px;border-radius:9px;background:#eceef2;color:var(--muted);font-size:12px;font-weight:600}
+  .closed-day:not(:has(.existing-booking)) .col-label{visibility:hidden}
+  .day-workers .chip.move-booking{margin:2px 0;padding:4px 6px;border:0;border-radius:6px;background:#fdecec}
+  .move-booking .chip-name,.move-booking .chip-count,.move-booking .battery-note{color:#b42318;font-weight:700}
+  .move-booking .session{background:#f9d8d8;color:#991b1b}
   .day.empty{visibility:hidden}
   .n{font-size:13px;font-weight:700;color:#3a4354;line-height:18px}
   .n-dow{display:none}
@@ -393,7 +396,7 @@ function setCount(element, count, name, windowCounts, stale = false) {
 
 const countElements = new Map();
 const unrosteredBookingDays = new Map();
-// No installations are permitted on these dates; keep the move-jobs notice visible even if bookings exist.
+// No installations are permitted on these dates; show existing bookings only, for rescheduling.
 const blockedDates = new Set([6, 7, 8, 11, 12, 13, 14, 15, 16, 17].map(day => dateKey(1, day)));
 const todayKey = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Australia/Brisbane', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -434,12 +437,10 @@ function renderCalendar() {
       const cell = createElement('div', (workers ? 'day' : 'day off') + (dateKey(month, day) === todayKey ? ' today' : ''));
       const dayNumber = createElement('span', 'n');
       dayNumber.append(createElement('span', 'n-dow', weekdayNames[weekday] + ' '), String(day));
-      if (blockedDates.has(dateKey(month, day))) {
+      const closed = blockedDates.has(dateKey(month, day)) || (showUnrosteredBookings && !Array.isArray(workers));
+      if (closed) {
         cell.classList.remove('off');
-        cell.classList.add('blocked-day');
-        cell.append(dayNumber, createElement('span', 'blocked-notice', 'No installations. Move jobs from here.'));
-        cells.push(cell);
-        continue;
+        cell.classList.add('closed-day');
       }
       if (showUnrosteredBookings || Array.isArray(workers)) {
         const workerList = createElement('div', 'day-workers');
@@ -448,8 +449,9 @@ function renderCalendar() {
           createElement('span', 'col-label', 'AM'), createElement('span', 'col-label', 'PM'));
         workerList.appendChild(head);
         cell.appendChild(workerList);
-        if (showUnrosteredBookings) unrosteredBookingDays.set(dateKey(month, day), {cell, workerList});
-        for (const worker of Array.isArray(workers) ? workers : []) {
+        if (closed) workerList.appendChild(createElement('span', 'closed-label', 'Closed'));
+        if (showUnrosteredBookings) unrosteredBookingDays.set(dateKey(month, day), {cell, workerList, closed});
+        for (const worker of !closed && Array.isArray(workers) ? workers : []) {
           const warning = unavailableFor(dateKey(month, day), worker);
           const chip = createElement('span', 'chip ' + worker + (warning ? ' unavailable-day' : ''));
           const count = createElement('span', 'chip-count');
@@ -530,9 +532,9 @@ async function lookup(area = '', refresh = false) {
     data.incomplete = data.incomplete || checked.incomplete;
     data.routeVerificationIncomplete = checked.incomplete;
   }
-  // Do not suggest slots or display booked routes on blocked dates.
+  // Never suggest slots on blocked dates, but keep existing booked routes available for rescheduling.
   data.matches = data.matches.filter(match => !blockedDates.has(match.date));
-  if (Array.isArray(data.bookedRoutes)) data.bookedRoutes = data.bookedRoutes.filter(route => !blockedDates.has(route.date));
+  if (Array.isArray(data.bookedRoutes)) data.bookedRoutes = data.bookedRoutes.map(route => blockedDates.has(route.date) ? {...route, unavailable:true, unavailableReason:'Closed - move jobs'} : route);
   return data;
 }
 
@@ -590,7 +592,7 @@ function renderCounts(matches) {
 
     const day = unrosteredBookingDays.get(date);
     if (!day || !(jobCount > 0)) continue;
-    const chip = createElement('span', 'chip existing-booking ' + name);
+    const chip = createElement('span', 'chip existing-booking move-booking ' + name);
     const count = createElement('span', 'chip-count', String(jobCount));
     const sessions = createElement('span', 'session-counts');
     for (const window of ['AM', 'PM']) {
@@ -598,14 +600,14 @@ function renderCounts(matches) {
       session.title = window + ' existing bookings';
       sessions.appendChild(session);
     }
-    chip.title = jobCount + ' existing bookings. No rostered shift.' + (stale ? ' Counts may be outdated.' : '');
-    chip.append(createElement('span', 'chip-name', name), count, sessions);
+    chip.title = jobCount + ' existing bookings. No rostered shift; move jobs.' + (stale ? ' Counts may be outdated.' : '');
+    chip.append(createElement('span', 'chip-name', name), count, sessions, createElement('span', 'battery-note', 'Move jobs'));
     if (windowCounts?.unknown) chip.appendChild(createElement('span', 'session-warning', windowCounts.unknown + ' booking times unknown'));
     day.workerList.appendChild(chip);
   }
 
-  for (const {cell, workerList} of unrosteredBookingDays.values()) {
-    cell.classList.toggle('off', !workerList.querySelector('.chip'));
+  for (const {cell, workerList, closed} of unrosteredBookingDays.values()) {
+    cell.classList.toggle('off', !closed && !workerList.querySelector('.chip'));
   }
 }
 
