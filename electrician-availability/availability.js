@@ -109,8 +109,8 @@ export const availability = {
   "12-28":["Gurdip","Matthew"],"12-29":["Gurdip"],"12-30":["Gurdip"],
   // January
   "1-4":["Mason"],
-  "1-18":["Gurdip","John"],
-  "1-19":["Gurdip","John"],
+  "1-18":["Gurdip","John","Nigel"],
+  "1-19":["Gurdip","John","Nigel"],
   "1-20":["Gurdip","John"],
   "1-21":["Gurdip","John"],
   "1-22":["Gurdip","John","Nigel"],
