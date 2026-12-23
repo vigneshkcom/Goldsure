@@ -14,10 +14,15 @@ test('January has bookable shifts only for the confirmed workers and dates', () 
 
   const roster = availableDates.filter(day => day.date.startsWith('2027-01-'));
   const datesFor = name => roster.filter(day => day.electricians.includes(name)).map(day => day.date);
-  assert.deepEqual(datesFor('Mason'), ['2027-01-04']);
+  assert.deepEqual(datesFor('Mason'), [4,18,20,22].map(day => dateKey(1,day)));
   assert.deepEqual(datesFor('Gurdip'), [18,19,20,21,22,25,26,27,28,29].map(day => dateKey(1,day)));
-  assert.deepEqual(datesFor('John'), [18,19,20,21,22,25,26,27,28,29].map(day => dateKey(1,day)));
+  assert.deepEqual(datesFor('John'), [4,18,19,20,21,22,25,26,27,28,29].map(day => dateKey(1,day)));
   assert.equal(bookingLimit('2027-01-04','Mason'),9);
+  for (const day of [18,20,22]) {
+    const date = dateKey(1,day);
+    assert.equal(bookingLimit(date,'Mason'),8);
+    assert.deepEqual(bookingWindowLimits(date,'Mason'),{AM:4,PM:4});
+  }
   assert.deepEqual(bookingWindowLimits('2027-01-18','Gurdip'),{AM:4,PM:3});
   assert.deepEqual(bookingWindowLimits('2027-01-29','John'),{AM:3,PM:3});
   for (const day of [11,12,13,14,15]) {
@@ -90,7 +95,7 @@ test('API shows January jobs but never suggests unconfirmed January slots',async
     const area=await request({area:'Manly West 4179'});
     assert.ok(area.candidates.some(r=>r.name==='John'&&r.date==='2027-01-18'));
     assert.ok(area.candidates.some(r=>r.name==='John'&&r.date==='2027-01-29'));
-    assert.ok(area.candidates.every(r=>r.name!=='John'||r.date>='2027-01-18'));
+    assert.ok(area.candidates.every(r=>r.name!=='John'||r.date==='2027-01-04'||r.date>='2027-01-18'));
     assert.ok(area.bookedRoutes.some(r=>r.date==='2027-01-15'&&r.unavailable));
   } finally {global.fetch=originalFetch;process.env=originalEnv;}
 });
